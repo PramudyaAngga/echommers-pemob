@@ -1,0 +1,81 @@
+{
+  "products": [
+    {
+      "id": "1",
+      "name": "Cloud Marshmallow Slide",
+      "emoji": "🩴",
+      "price": 350000,
+      "rating": 4.9,
+      "stock": 50,
+      "category": "Wanita",
+      "desc": "Bantalan ekstra empuk",
+      "isActive": true
+    },
+    {
+      "id": "2",
+      "name": "Pastel Blossom Clogs",
+      "emoji": "👡",
+      "price": 280000,
+      "rating": 4.9,
+      "stock": 40,
+      "category": "Wanita",
+      "desc": "Termasuk 3 free charms",
+      "isActive": true
+    },
+    {
+      "id": "3",
+      "name": "Sunshine Foam Slide",
+      "emoji": "🩴",
+      "price": 420000,
+      "rating": 4.8,
+      "stock": 30,
+      "category": "Unisex",
+      "desc": "Desain ergonomis stylish",
+      "isActive": true
+    },
+    {
+      "id": "4",
+      "name": "Daisy Jibbitz Charm Set",
+      "emoji": "🌼",
+      "price": 45000,
+      "rating": 4.9,
+      "stock": 100,
+      "category": "Unisex",
+      "desc": "Pin & charm 12mm",
+      "isActive": true
+    },
+    {
+      "id": "5",
+      "name": "Marshmallow Strap Slide",
+      "emoji": "🩴",
+      "price": 195000,
+      "rating": 4.9,
+      "stock": 60,
+      "category": "Pria",
+      "desc": "Tali lembut anti lecet",
+      "isActive": true
+    }
+  ],
+  "config": {
+    "storeName": "Swanvacation",
+    "adminBank": "BCA 1234567890 a.n. Admin Swanvacation",
+    "freeShippingMin": 500000,
+    "flatShipping": 10000,
+    "paymentTimeoutMinutes": 30,
+    "checkoutTimeoutMinutes": 15,
+    "pointsPerRupiah": 10000,
+    "promoCodes": {
+      "DISKONSUMMER": 15000
+    }
+  },
+  "vouchers": [
+    {
+      "code": "DISKONSUMMER",
+      "type": "fixed",
+      "value": 15000,
+      "minSpend": 0,
+      "perUserLimit": 1,
+      "active": true
+    }
+  ]
+}

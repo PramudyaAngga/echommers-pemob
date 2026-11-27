@@ -52,15 +52,14 @@ class DefaultFirebaseOptions {
     storageBucket: 'pemob-61501.firebasestorage.app',
   );
 
-  // ---- Web: dipakai untuk debugging di Chrome ----
-  // TODO(fase-0): daftarkan web app lalu ganti appId di bawah:
-  //   firebase apps:create web "Swanvacation Web" --project pemob-61501
+  // ---- Web: didaftarkan lewat `firebase apps:create web` ----
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyD7r0UZSl1p0ynB5rWQMgYvxOSZDk8Mhgk',
-    appId: '1:192859871165:android:612bd9d0c5d347e25624d4',
+    apiKey: 'AIzaSyDOx2y1SDgeQ4w_saDDJZOygG1P_as3Zd4',
+    appId: '1:192859871165:web:9de05273036045ff5624d4',
     messagingSenderId: '192859871165',
     projectId: 'pemob-61501',
     authDomain: 'pemob-61501.firebaseapp.com',
     storageBucket: 'pemob-61501.firebasestorage.app',
+    measurementId: 'G-HC91MB29LK',
   );
 }

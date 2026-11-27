@@ -35,7 +35,9 @@ class _CoState extends State<Checkout> {
       return false;
     }
     final o = Order(
-      'SL-${DateTime.now().millisecondsSinceEpoch % 100000}',
+      // id unik per milidetik (base36) — bagian dari document id Firestore,
+      // jadi dua pelanggan tidak mungkin bentrok.
+      'SL-${DateTime.now().millisecondsSinceEpoch.toRadixString(36).toUpperCase()}',
       widget.items,
       total,
       m,

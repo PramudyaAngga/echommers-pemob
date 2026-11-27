@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../core/constants.dart';
+import '../core/env.dart';
+import '../data/repositories.dart';
 import '../firebase_options.dart';
 import '../models/user_model.dart';
+import 'app_controller.dart';
 
 /// Autentikasi: Firebase (email + Google) bila sudah dikonfigurasi,
 /// otherwise mode lokal (akun disimpan di memori, tanpa Google).
@@ -12,13 +16,19 @@ class Auth {
   static bool firebaseOn = false;
   static final user = ValueNotifier<AppUser?>(null);
   static final _local = <String, ({String name, String pass})>{};
+  static final _users = UserRepository();
 
   /// Nama untuk sapaan "Halo, ...!"
   static String get name => user.value?.name ?? 'Tamu';
   static String get email => user.value?.email ?? '';
   static String get phone =>
       firebaseOn ? (FirebaseAuth.instance.currentUser?.phoneNumber ?? '') : '';
-  static bool get isAdmin => adminEmails.contains(email.toLowerCase());
+  static String get uid =>
+      firebaseOn ? (FirebaseAuth.instance.currentUser?.uid ?? '') : '';
+
+  /// Admin = role di dokumen `users/{uid}` ATAU email bootstrap di constants.
+  static bool get isAdmin =>
+      app.profile?.isAdmin ?? adminEmails.contains(email.toLowerCase());
 
   static AppUser _from(User u) {
     final mail = u.email ?? '';
@@ -36,11 +46,38 @@ class Auth {
     try {
       await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
       firebaseOn = true;
+      if (Env.useEmulator) {
+        // Semua trafik Auth & Firestore ke emulator lokal (tanpa billing).
+        await FirebaseAuth.instance.useAuthEmulator(Env.host, Env.authPort);
+        FirebaseFirestore.instance.useFirestoreEmulator(
+            Env.host, Env.firestorePort);
+        debugPrint('[firebase] emulator ${Env.host}:${Env.firestorePort}');
+      }
       final u = FirebaseAuth.instance.currentUser; // sesi tersimpan -> masuk otomatis
-      if (u != null) user.value = _from(u);
-    } catch (_) {
+      if (u != null) {
+        user.value = _from(u);
+        await _afterAuth(u);
+      }
+    } catch (e) {
       firebaseOn = false;
+      debugPrint('[firebase] init gagal: $e');
     }
+  }
+
+  /// Setelah login/daftar: pastikan dokumen profil ada, lalu sambungkan state
+  /// ke Firestore (stream produk, cart, pesanan, prefs, dst).
+  static Future<void> _afterAuth(User u) async {
+    if (!firebaseOn) return;
+    final mail = (u.email ?? '').toLowerCase();
+    final nm = (u.displayName?.trim().isNotEmpty ?? false)
+        ? u.displayName!.trim()
+        : (mail.contains('@') ? mail.split('@').first : 'Pengguna');
+    try {
+      await _users.ensureProfile(uid: u.uid, name: nm, email: mail);
+    } catch (e) {
+      debugPrint('[auth] ensureProfile gagal: $e');
+    }
+    app.attach(u.uid, isAdmin: adminEmails.contains(mail));
   }
 
   static String _msg(FirebaseAuthException e) => switch (e.code) {
@@ -77,6 +114,7 @@ class Auth {
         await c.user!.updateDisplayName(username);
         await c.user!.reload();
         user.value = AppUser(username, mail);
+        await _afterAuth(c.user!);
       } on FirebaseAuthException catch (e) {
         throw AuthException(_msg(e));
       }
@@ -99,6 +137,7 @@ class Auth {
         final c = await FirebaseAuth.instance
             .signInWithEmailAndPassword(email: mail, password: pass);
         user.value = _from(c.user!);
+        await _afterAuth(c.user!);
       } on FirebaseAuthException catch (e) {
         throw AuthException(_msg(e));
       }
@@ -122,6 +161,7 @@ class Auth {
         ..setCustomParameters({'prompt': 'select_account'});
       final c = await FirebaseAuth.instance.signInWithProvider(p);
       user.value = _from(c.user!);
+      await _afterAuth(c.user!);
     } on FirebaseAuthException catch (e) {
       if (e.code == 'canceled' || e.code == 'web-context-canceled') {
         throw AuthException('Login Google dibatalkan.');
@@ -252,6 +292,7 @@ class Auth {
     try {
       final r = await FirebaseAuth.instance.signInWithCredential(cred);
       user.value = _from(r.user!);
+      await _afterAuth(r.user!);
       _autoCred = null;
     } on FirebaseAuthException catch (e) {
       throw AuthException(_msg(e));
@@ -261,6 +302,8 @@ class Auth {
   static Future<void> logout() async {
     _autoCred = null;
     _verId = null;
+    app.detach();
+    app.resetPersonal();
     if (firebaseOn) await FirebaseAuth.instance.signOut();
     user.value = null;
   }

@@ -18,16 +18,20 @@ service cloud.firestore {
 
     // Role dibaca dari custom claim — HANYA bisa di-set oleh server (Cloud Functions).
     // Client tidak dapat mengubah claim, jadi ini sumber otorisasi yang aman.
+    //
+    // Pakai .get(...) — BUKAN request.auth.token.role langsung: kalau claim
+    // belum ada (user biasa), akses properti undefined bikin rules error
+    // dan seluruh request ditolak ("Property role is undefined on object").
     function isAdmin() {
-      return signedIn() && request.auth.token.role == 'admin';
+      return signedIn() && request.auth.token.get('role', '') == 'admin';
     }
 
     // Admin whitelist cadangan (bootstrap): email yang sudah diverifikasi.
     // Dipakai hanya agar admin pertama bisa masuk sebelum claim diset.
     function isBootstrapAdmin() {
       return signedIn()
-        && request.auth.token.email_verified == true
-        && request.auth.token.email in [
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') in [
           'g20dgu@gmail.com',
           'farrelfarhan102@gmail.com'
         ];
@@ -35,6 +39,16 @@ service cloud.firestore {
 
     function admin() {
       return isAdmin() || isBootstrapAdmin();
+    }
+
+    // Pemilik dokumen chat. WAJIB cek exists() dulu: kalau dokumen chat belum
+    // dibuat, get(...) mengembalikan null dan akses .data bikin rules error
+    // (PERMISSION_DENIED) — bukan "false". Ini bikin stream pesan gagal
+    // saat ruang chat masih kosong.
+    function isChatOwner(chatId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/chats/$(chatId))
+        && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == uid();
     }
 
     // Field yang TIDAK boleh ditulis client pada dokumen apapun.
@@ -77,6 +91,18 @@ service cloud.firestore {
 
       // Subcollection: wishlist
       match /wishlist/{productId} {
+        allow read, write: if signedIn() && uid() == userId;
+      }
+
+      // Subcollection: keranjang belanja (fase 1 — data layer Firestore).
+      match /cart/{itemId} {
+        allow read, write: if signedIn() && uid() == userId;
+      }
+
+      // Subcollection: preferensi tampilan (metode bayar utama, alamat utama,
+      // toggle notifikasi). CATATAN: 'usedCodes' & 'myVouchers' masih di sini
+      // karena klaim voucher baru pindah ke Functions di fase 2.
+      match /prefs/{docId} {
         allow read, write: if signedIn() && uid() == userId;
       }
 
@@ -218,11 +244,8 @@ service cloud.firestore {
       allow delete: if false;
 
       match /messages/{messageId} {
-        allow read: if signedIn()
-          && (get(/databases/$(database)/documents/chats/$(chatId)).data.userId == uid()
-              || admin());
-        allow create: if signedIn()
-          && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == uid()
+        allow read: if isChatOwner(chatId) || admin();
+        allow create: if isChatOwner(chatId)
           && request.resource.data.senderId == uid()
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0

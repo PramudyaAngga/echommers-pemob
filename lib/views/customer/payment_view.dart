@@ -156,9 +156,9 @@ class _PayState extends State<PaymentPage> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: card(),
-                child: const Text(
+                child: Text(
                   'Transfer ke rekening Admin\n$adminBank\nLalu unggah bukti transfer di bawah.',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               )
             else

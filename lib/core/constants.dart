@@ -1,16 +1,26 @@
 import 'package:flutter/material.dart';
 
+import '../models/store_config.dart';
+
 const storeName = 'Swanvacation';
 
 /// Email yang otomatis menjadi ADMIN (masuk ke dasbor admin, bukan tampilan pelanggan).
-/// Ganti/tambah email di sini. Akun ini harus didaftarkan dulu lewat "Daftar" atau Google.
-const adminEmails = {'farrelfarhan102@gmail.com'};
+/// Samakan dengan daftar bootstrap di functions/src/index.ts & firestore.rules.
+const adminEmails = {'g20dgu@gmail.com', 'farrelfarhan102@gmail.com'};
 
-/// Rekening tujuan transfer pelanggan. WAJIB diganti dengan rekening asli toko.
-const adminBank = 'BCA 1234567890 a.n. Admin Swanvacation';
+/// Rekening tujuan transfer pelanggan. Nilainya di-override oleh
+/// `config/store.adminBank` di Firestore saat app tersambung.
+String adminBank = 'BCA 1234567890 a.n. Admin Swanvacation';
 
-/// Kode promo umum (sekali pakai per akun). Tambah/ubah sesuai kebutuhan.
-const promoCodes = {'DISKONSUMMER': 15000};
+/// Kode promo umum (sekali pakai per akun). Di-override oleh
+/// `config/store.promoCodes` saat app tersambung.
+Map<String, int> promoCodes = {'DISKONSUMMER': 15000};
+
+/// Terapkan konfigurasi toko dari server ke variabel global yang dipakai view.
+void applyStoreConfig(StoreConfig cfg) {
+  adminBank = cfg.adminBank;
+  promoCodes = cfg.promoCodes;
+}
 
 const opt = {
   '1': 'Ukuran: EU 38 • Warna: Pastel Yellow',
