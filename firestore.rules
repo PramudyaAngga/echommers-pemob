@@ -246,11 +246,12 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---------- App config (rekening, ongkir, promo) ----------
+    // ---------- App config ----------
     // Sebelumnya hardcoded di constants.dart — sekarang di server.
+    // SENSITIF (rekening bank, ongkir): hanya user login & admin yang boleh baca.
+    // App wajib login untuk checkout, jadi tidak ada kebutuhan baca anonim.
     match /config/{docId} {
-      // Publik: supaya app bisa menampilkan rekening & ongkir.
-      allow read: if true;
+      allow read: if signedIn();
       allow write: if admin();
     }
 

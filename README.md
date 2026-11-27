@@ -33,6 +33,20 @@ functions/src/index.ts   # health, onUserCreated, setUserRole, seedCatalog
 
 > Sudah aktif & terverifikasi: **Firestore** (`asia-southeast2`, `FIRESTORE_NATIVE`), **rules** (deployed, deny-by-default), **katalog seed** (5 produk + config + 1 voucher).
 
+### Status per layanan (dicek via API, bukan asumsi)
+
+| Layanan | Status | Catatan |
+|---|---|---|
+| Firestore | ✅ jalan | `FIRESTORE_NATIVE`, `asia-southeast2` |
+| Firestore rules | ✅ deployed | anonim: `products`/`reviews` 200, sisanya 403 |
+| Cloud Storage | ❌ belum | butuh billing |
+| Cloud Functions | ❌ belum | butuh billing |
+| **Firebase Auth** | ❌ **belum** | `identityPlatform:initializeAuth` → `BILLING_NOT_ENABLED`. App akan **diam-diam jatuh ke mode lokal** (`Auth.firebaseOn = false`) |
+
+> ⚠️ Auth juga butuh billing. Tanpa itu, login/registrasi tidak tersimpan ke server
+> dan notifikasi FCM mustahil. Ini blocker utama — bukan pilihan.
+
+
 ## Perintah
 
 ```bash
@@ -40,3 +54,13 @@ flutter pub get && flutter analyze && flutter run
 firebase deploy --only firestore    # rules + indexes
 firebase emulators:start            # test lokal (UI: http://localhost:4000)
 ```
+
+## Catatan build Android (jangan diubah tanpa alasan)
+
+- **AGP wajib `9.1.1`** — Flutter 3.50.1 menolak `9.1.0`
+  (`AGP version 9.1.0 is lower than Flutter's minimum supported version 9.1.1`).
+- **NDK `28.2.13676358`** wajib terpasang (`flutter.ndkVersion`), dipakai `google_mlkit`.
+  Install: `sdkmanager --install "ndk;28.2.13676358"` — di git-bash harus lewat
+  file `.bat`, karena `;` ke-split di shell.
+- `npx tsc` **jangan** dipakai di repo ini; `npx` mengunduh paket `tsc@2.0.4` yang
+  bukan compiler. Pakai `npm run build` di folder `functions/`.
