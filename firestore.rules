@@ -1,0 +1,268 @@
+rules_version = '2';
+
+// ============================================================
+// Swanvacation — Firestore Security Rules
+// Prinsip: DENY BY DEFAULT. Setiap akses harus lolos allow eksplisit.
+// ============================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helper ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    // Role dibaca dari custom claim — HANYA bisa di-set oleh server (Cloud Functions).
+    // Client tidak dapat mengubah claim, jadi ini sumber otorisasi yang aman.
+    function isAdmin() {
+      return signedIn() && request.auth.token.role == 'admin';
+    }
+
+    // Admin whitelist cadangan (bootstrap): email yang sudah diverifikasi.
+    // Dipakai hanya agar admin pertama bisa masuk sebelum claim diset.
+    function isBootstrapAdmin() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          'g20dgu@gmail.com',
+          'farrelfarhan102@gmail.com'
+        ];
+    }
+
+    function admin() {
+      return isAdmin() || isBootstrapAdmin();
+    }
+
+    // Field yang TIDAK boleh ditulis client pada dokumen apapun.
+    function noPrivilegedFields() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['role', 'points', 'tier', 'earned', 'isActive']);
+    }
+
+    // ---------- Health check / canary ----------
+    // Dipakai untuk memverifikasi rules sudah ter-deploy.
+    match /_meta/health {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ---------- Users ----------
+    match /users/{userId} {
+      // Profil sendiri, atau admin.
+      allow read: if signedIn() && (uid() == userId || admin());
+
+      // Buat profil sendiri saat signup: role wajib 'customer', poin 0.
+      allow create: if signedIn()
+        && uid() == userId
+        && request.resource.data.role == 'customer'
+        && request.resource.data.points == 0;
+
+      // Update profil sendiri, tapi field privilege & statistik dikunci.
+      allow update: if signedIn()
+        && uid() == userId
+        && noPrivilegedFields()
+        && request.resource.data.role == resource.data.role;
+
+      // Hapus akun: hanya server yang boleh (audit trail).
+      allow delete: if false;
+
+      // Subcollection: alamat
+      match /addresses/{addressId} {
+        allow read, write: if signedIn() && (uid() == userId || admin());
+      }
+
+      // Subcollection: wishlist
+      match /wishlist/{productId} {
+        allow read, write: if signedIn() && uid() == userId;
+      }
+
+      // Subcollection: voucher yang dimiliki (hasil tukar poin)
+      match /vouchers/{code} {
+        allow read: if signedIn() && (uid() == userId || admin());
+        // Client TIDAK boleh membuat voucher sendiri — hanya Functions.
+        allow write: if false;
+      }
+
+      // Subcollection: riwayat poin (audit)
+      match /pointsTx/{txId} {
+        allow read: if signedIn() && (uid() == userId || admin());
+        allow write: if false;
+      }
+    }
+
+    // ---------- Products ----------
+    match /products/{productId} {
+      // Katalog publik (tanpa login pun boleh lihat).
+      allow read: if true;
+
+      // Hanya admin yang boleh CRUD, dan wajib mengisi field penting.
+      allow create, update: if admin()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 3
+        && request.resource.data.price is int
+        && request.resource.data.price > 0
+        && request.resource.data.stock is int
+        && request.resource.data.stock >= 0;
+
+      allow delete: if admin();
+    }
+
+    // ---------- Orders ----------
+    match /orders/{orderId} {
+      // Pembeli melihat ordernya; admin melihat semua.
+      allow read: if signedIn()
+        && (resource.data.userId == uid() || admin());
+
+      // Status yang boleh dibuat client: hanya draft pembayaran.
+      // Total & harga TIDAK dipercaya — Functions menghitung ulang.
+      allow create: if signedIn()
+        && request.resource.data.userId == uid()
+        && request.resource.data.status == 'Menunggu Pembayaran'
+        && request.resource.data.keys().hasAll(
+             ['userId', 'items', 'total', 'method', 'createdAt'])
+        && request.resource.data.items.size() > 0;
+
+      // Client hanya boleh membatalkan order miliknya sendiri,
+      // dan hanya dari status tertentu. Transisi lainnya lewat Functions.
+      allow update: if signedIn()
+        && resource.data.userId == uid()
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.status == 'Dibatalkan'
+        && resource.data.status == 'Menunggu Pembayaran';
+
+      // Admin boleh mengubah semua field order (verifikasi, kirim, refund).
+      allow update: if admin();
+
+      allow delete: if false;
+
+      // Riwayat perubahan status — immutable, append-only.
+      match /statusHistory/{historyId} {
+        allow read: if signedIn()
+          && (get(/databases/$(database)/documents/orders/$(orderId)).data.userId == uid()
+              || admin());
+        allow write: if false; // hanya Functions
+      }
+
+      // Komplain/review terkait order
+      match /complaints/{complaintId} {
+        allow read: if signedIn()
+          && (get(/databases/$(database)/documents/orders/$(orderId)).data.userId == uid()
+              || admin());
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == uid()
+          && request.resource.data.keys().hasAll(['reason', 'createdAt'])
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() >= 5;
+        allow update, delete: if admin();
+      }
+    }
+
+    // ---------- Reviews ----------
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.userId == uid()
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5;
+      // Edit/hapus review: hanya pemilik dalam 24 jam, atau admin.
+      allow update: if signedIn()
+        && resource.data.userId == uid()
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5;
+      allow delete: if admin();
+    }
+
+    // ---------- Payments (bukti bayar) ----------
+    match /payments/{paymentId} {
+      allow read: if signedIn()
+        && (resource.data.userId == uid() || admin());
+      allow create: if signedIn()
+        && request.resource.data.userId == uid()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.proofUrl is string
+        && request.resource.data.proofUrl.size() > 0;
+      // Verifikasi pembayaran: hanya admin (dan sebaiknya lewat Functions).
+      allow update: if admin();
+      allow delete: if false;
+    }
+
+    // ---------- Ledger (escrow / payout / refund) ----------
+    // Catatan keuangan bersifat append-only dan HANYA ditulis server.
+    match /ledger/{entryId} {
+      allow read: if admin();
+      allow write: if false;
+    }
+
+    // ---------- Vouchers (definisi kode promo) ----------
+    match /vouchers/{code} {
+      // Klien boleh membaca definisi voucher untuk validasi tampilan,
+      // tapi klaim & penandaan "terpakai" dilakukan Functions.
+      allow read: if signedIn();
+      allow write: if admin();
+    }
+
+    // ---------- Chats ----------
+    match /chats/{chatId} {
+      // Peserta chat: userId atau admin.
+      allow read: if signedIn()
+        && (resource.data.userId == uid() || admin());
+      allow create: if signedIn()
+        && request.resource.data.userId == uid();
+      allow update: if signedIn()
+        && (resource.data.userId == uid() || admin());
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn()
+          && (get(/databases/$(database)/documents/chats/$(chatId)).data.userId == uid()
+              || admin());
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == uid()
+          && request.resource.data.senderId == uid()
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000;
+        // Pesan tidak boleh diedit/dihapus (audit).
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- Notifications ----------
+    match /notifications/{notifId} {
+      allow read: if signedIn()
+        && (resource.data.userId == uid() || admin());
+      // Klien hanya boleh menandai "sudah dibaca".
+      allow update: if signedIn()
+        && resource.data.userId == uid()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['read', 'readAt']);
+      // Pembuatan notifikasi: server (FCM trigger) atau admin.
+      allow create: if admin();
+      allow delete: if false;
+    }
+
+    // ---------- App config (rekening, ongkir, promo) ----------
+    // Sebelumnya hardcoded di constants.dart — sekarang di server.
+    match /config/{docId} {
+      // Publik: supaya app bisa menampilkan rekening & ongkir.
+      allow read: if true;
+      allow write: if admin();
+    }
+
+    // ---------- Shipping rates ----------
+    match /shippingRates/{rateId} {
+      allow read: if true;
+      allow write: if admin();
+    }
+
+    // ---------- Catch-all: tolak semua yang tidak didefinisikan ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

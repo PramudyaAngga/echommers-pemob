@@ -1,17 +1,37 @@
-# sandalbarunofb
+# 🛒 E-Chommers — Swanvacation (Pemrograman Mobile)
 
-A new Flutter project.
+Aplikasi e-commerce sandal — Flutter (Dart) + Firebase backend.
 
-## Getting Started
+- **Working copy aktif:** `C:\Users\suito\sandalbarunofb`
+- **Firebase project:** `pemob-61501` — https://console.firebase.google.com/project/pemob-61501
+- **Region Functions:** `asia-southeast2` (Jakarta)
+- **App Android:** `com.example.sandalbarunofb`
 
-This project is a starting point for a Flutter application.
+> Project lama `swan-4df0f` (punya teammate, nggak bisa diakses) sudah diganti ke `pemob-61501`.
 
-A few resources to get you started if this is your first Flutter project:
+## Struktur Backend
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```
+firebase.json            # config deploy + emulator
+.firebaserc              # project binding (pemob-61501)
+firestore.rules          # aturan akses data (deny-by-default, role via custom claim)
+firestore.indexes.json   # composite index
+storage.rules            # aturan file (bukti bayar privat, foto produk publik)
+functions/src/index.ts   # health, onUserCreated, setUserRole, seedCatalog
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Perlu action manual
+
+1. **Aktifkan Storage:** Console → Storage → *Get Started* → lokasi `asia-southeast2`, lalu `firebase deploy --only storage`
+2. **Upgrade ke Blaze** (wajib untuk Cloud Functions & push notif), lalu:
+   ```bash
+   cd functions && npm install && npm run build && cd .. && firebase deploy --only functions
+   ```
+
+## Perintah
+
+```bash
+flutter pub get && flutter analyze && flutter run
+firebase deploy --only firestore    # rules + indexes
+firebase emulators:start            # test lokal (UI: http://localhost:4000)
+```

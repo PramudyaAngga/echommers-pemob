@@ -1,0 +1,87 @@
+rules_version = '2';
+
+// ============================================================
+// Swanvacation — Cloud Storage Security Rules
+// Prinsip: DENY BY DEFAULT, file besar & tipe dibatasi.
+// ============================================================
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ---------- Helper ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && (request.auth.token.role == 'admin'
+            || (request.auth.token.email_verified == true
+                && request.auth.token.email in [
+                  'g20dgu@gmail.com',
+                  'farrelfarhan102@gmail.com'
+                ]));
+    }
+
+    function isImage() {
+      return request.resource.contentType.matches('image/.*');
+    }
+
+    function underMaxSize(mb) {
+      return request.resource.size < mb * 1024 * 1024;
+    }
+
+    // ---------- Foto produk (publik) ----------
+    // Boleh dibaca siapa saja; hanya admin yang upload/hapus.
+    match /products/{productId}/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin() && isImage() && underMaxSize(10);
+    }
+
+    // ---------- Bukti pembayaran (privat) ----------
+    // Hanya pemilik & admin. Tidak boleh publik.
+    match /paymentProofs/{userId}/{fileName} {
+      allow read: if signedIn() && (uid() == userId || isAdmin());
+      allow write: if signedIn()
+        && uid() == userId
+        && isImage()
+        && underMaxSize(5);
+      allow delete: if false; // bukti bayar = bukti audit
+    }
+
+    // ---------- Foto bukti penerimaan pesanan (privat) ----------
+    match /orderProofs/{userId}/{fileName} {
+      allow read: if signedIn() && (uid() == userId || isAdmin());
+      allow write: if signedIn()
+        && uid() == userId
+        && isImage()
+        && underMaxSize(5);
+    }
+
+    // ---------- Lampiran chat (privat) ----------
+    match /chatAttachments/{userId}/{fileName} {
+      allow read: if signedIn() && (uid() == userId || isAdmin());
+      allow write: if signedIn()
+        && uid() == userId
+        && isImage()
+        && underMaxSize(5);
+    }
+
+    // ---------- Avatar user ----------
+    match /avatars/{userId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn()
+        && uid() == userId
+        && isImage()
+        && underMaxSize(2);
+    }
+
+    // ---------- Catch-all: tolak ----------
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
