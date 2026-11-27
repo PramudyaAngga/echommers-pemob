@@ -17,7 +17,8 @@ firebase.json            # config deploy + emulator
 firestore.rules          # aturan akses data (deny-by-default, role via custom claim)
 firestore.indexes.json   # composite index
 storage.rules            # aturan file (bukti bayar privat, foto produk publik)
-functions/src/index.ts   # health, onUserCreated, setUserRole, seedCatalog
+functions/src/index.ts   # health, onUserCreated, setUserRole, seedCatalog,
+                         # placeOrder, claimVoucher, setOrderStatus, getWallet
 ```
 
 ## Perlu action manual
@@ -104,19 +105,26 @@ emulator — Auth + Firestore + rules semuanya jalan lokal.
 #    jadi pakai JBR bawaan Android Studio:
 export PATH="/c/Program Files/Android/Android Studio/jbr/bin:$PATH"
 
-# 2. emulator: Firestore 8090, Auth 9099, UI http://localhost:4000
-firebase emulators:start --only auth,firestore
+# 2. WAJIB di mesin ini: tanpa ini Functions gagal load
+#    ("Failed to load function definition ... Timeout after 10000")
+export FUNCTIONS_DISCOVERY_TIMEOUT=120
 
-# 3. seed katalog + config + voucher (7 dokumen)
+# 3. emulator: Firestore 8090, Auth 9099, Functions 5001, UI http://localhost:4000
+firebase emulators:start --only auth,firestore,functions
+
+# 4. seed katalog + config + voucher (7 dokumen)
 node tool/seed_emulator.mjs
 
-# 4. uji security rules (12 cek positif & negatif)
+# 5. uji security rules (21 cek positif & negatif)
 node tool/verify_rules.mjs
 
-# 5. cek semua query yang dipakai app (nangkep stream yang ditolak rules)
+# 6. cek semua query yang dipakai app (nangkep stream yang ditolak rules)
 node tool/probe_queries.mjs
 
-# 6. jalankan app ke emulator
+# 7. uji transaksi server (placeOrder, voucher, escrow, poin, refund) — 51 cek
+node tool/verify_functions.mjs
+
+# 8. jalankan app ke emulator
 flutter run -d chrome --dart-define=USE_EMULATOR=true
 ```
 
@@ -139,11 +147,68 @@ ditolak (`PERMISSION_DENIED`), jadi app kelihatan seperti "server mati":
 - Android emulator otomatis pakai `10.0.2.2` (lihat `lib/core/env.dart`).
 - Ada banner merah kalau Firestore nolak/mati, biar nggak diam-diam mode lokal.
 
-### Belum di fase 1 (fase 2)
+### Belum di fase 1 → sudah dikerjakan di fase 2
 
-Poin/ledger/escrow (harus lewat Functions), klaim voucher atomik, foto produk
-(butuh Storage), notifikasi & FCM (butuh Functions), upload bukti bayar
-(sekarang masih path lokal).
+Poin/ledger/escrow, klaim voucher atomik, notifikasi perubahan status, dan
+pembuatan pesanan server-authoritative — semua sudah jalan (lihat Fase 2).
+Yang masih tersisa ada di bagian *Belum (fase 3)* di bawah.
+
+## Fase 2 — Transaksi server-authoritative ✅
+
+Prinsipnya: **klien cuma boleh mengirim niat** (`productId`, `qty`, metode
+bayar, kode voucher, alamat). Harga, diskon, ongkir, total, stok, poin, dan
+escrow **seluruhnya dihitung Cloud Functions** — jadi mau diakali dari DevTools
+pun nggak bisa.
+
+```bash
+cd functions && npm run build     # tsc → lib/ ; JANGAN `npx tsc`
+```
+
+| Fungsi | Guna |
+|---|---|
+| `placeOrder` | Hitung harga dari katalog, cek stok, kunci stok, escrow_hold, notifikasi |
+| `claimVoucher` | Klaim poin (`POIN######`) / voucher katalog, atomik dalam transaksi |
+| `setOrderStatus` | Transisi status + efek uang (escrow release → poin, refund → stok balik) |
+| `getWallet` | Ringkasan poin, escrow ditahan, refund, dana diteruskan |
+
+Alur duitnya:
+
+```
+bayar       → ledger.escrow_hold(status: held)          dana "ditahan"
+Diterima    → escrow_release + points_earn              dana ke penjual + poin pembeli
+Refund      → escrow_refund + stok masuk kembali        dana balik + poin hangus
+```
+
+Ledger bersifat **append-only**. Karena itu, `getWallet` (dan salinan kotak
+dompet di `AppState`) menghitung escrow = hold yang pesanannya **belum**
+`escrowReleased`/`escrowRefunded` — kalau tidak, dana yang sudah dilepas ikut
+dianggap masih ditahan.
+
+`firestore.rules` ikut diperketat: `orders` → `allow create: if false` (hanya
+Functions), pemilik cuma boleh mengubah `payProof`, `rating`, `complaint`,
+`proof`. `role`, `points`, `earned`, `tier`, `isActive`, dan `ledger` tertutup
+buat klien.
+
+### Gotcha yang ketemu waktu ngetes fase 2
+
+1. **Trigger auth vs seed manual balapan.** `onUserCreated` menulis
+   `users/{uid}` (role `customer`). Kalau tes langsung menulis role `admin`
+   sesudah signup, tulisan trigger bisa mendarat belakangan dan **menimpa**
+   role — semua aksi admin jadi "Bukan pesanan Anda." Solusi: beri jeda
+   (±2,5 detik) atau tulis ulang role sebelum langkah admin.
+2. **Firestore REST `PATCH` tanpa `updateMask` mengganti seluruh dokumen.**
+   Field yang nggak dikirim dianggap **dihapus**, jadi `affectedKeys()` di
+   rules ikut memuat field yang hilang dan request ditolak 403 — padahal
+   klien yang "salah". Selalu kirim `?updateMask.fieldPaths=...`.
+3. **`FUNCTIONS_DISCOVERY_TIMEOUT=120`** wajib di mesin ini, kalau tidak
+   Functions gagal dinamis-load sama sekali (`Timeout after 10000`).
+4. URL callable di emulator: `http://127.0.0.1:5001/<project>/<region>/<nama>`
+   — bukan `/<project>/<nama>`.
+
+### Belum (fase 3)
+
+Foto produk & upload bukti bayar asli (butuh Cloud Storage + billing),
+notifikasi push FCM, dan deploy Functions ke produksi (masih terkunci billing).
 
 ## Perintah
 

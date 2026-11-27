@@ -128,8 +128,14 @@ class VoucherPage extends StatelessWidget {
                           ],
                         ),
                       ),
-                      sbtn(app.points >= cost ? 'Tukar' : 'Poin kurang', () {
-                        final k = app.redeem(cost, val);
+                      sbtn(app.points >= cost ? 'Tukar' : 'Poin kurang', () async {
+                        String? k;
+                        try {
+                          k = await app.redeem(cost, val);
+                        } catch (e) {
+                          toast(c, 'Gagal tukar poin: $e', secs: 3);
+                          return;
+                        }
                         toast(
                           c,
                           k == null

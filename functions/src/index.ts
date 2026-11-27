@@ -10,7 +10,7 @@ import { onRequest, onCall, HttpsError, type CallableRequest } from 'firebase-fu
 import * as functionsV1 from 'firebase-functions/v1';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue, type DocumentReference } from 'firebase-admin/firestore';
 
 initializeApp();
 
@@ -253,5 +253,543 @@ export const seedCatalog = onCall(async (request: CallableRequest) => {
     products: SEED_PRODUCTS.length,
     config: 1,
     vouchers: 1,
+  };
+});
+
+// ===========================================================================
+// FASE 2 — transaksi server-authoritative.
+//
+// Semua angka uang & poin dihitung DI SINI, bukan di klien: harga diambil
+// ulang dari koleksi `products`, diskon voucher divalidasi, stok dikurangi,
+// escrow dicatat di `ledger`, dan notifikasi dibuat. Klien hanya mengirim
+// niat (produk apa, berapa banyak, pakai voucher apa) — lihat firestore.rules
+// yang menolak tulisan klien ke `orders.status`, `ledger`, dan `pointsTx`.
+// ===========================================================================
+
+type OrderItem = { productId: string; qty: number };
+
+/** Tipe entri ledger. `escrow_*` = uang pesanan, `points_*` = poin member. */
+type LedgerType =
+  | 'escrow_hold'
+  | 'escrow_release'
+  | 'escrow_refund'
+  | 'points_earn'
+  | 'points_redeem';
+
+/**
+ * Transisi status yang sah. Transisi pelanggan dibatasi ketat (biar tidak bisa
+ * melompat ke 'Selesai'), admin diberi keleluasaan untuk koreksi manual.
+ */
+const OWNER_TRANSITIONS: Record<string, string[]> = {
+  'Menunggu Verifikasi': ['Menunggu Pembayaran'],
+  Diterima: ['Dikirim'],
+  Selesai: ['Diterima'],
+  Komplain: ['Dikirim', 'Diterima'],
+  Dibatalkan: ['Menunggu Pembayaran', 'Menunggu Verifikasi'],
+};
+
+const NOTIF = (userId: string, title: string, body: string, orderId?: string) => ({
+  userId,
+  title,
+  body,
+  cat: 'pesanan',
+  read: false,
+  time: new Date().toISOString(),
+  at: FieldValue.serverTimestamp(),
+  ...(orderId ? { orderId } : {}),
+});
+
+/**
+ * Tukar poin jadi voucher ATAU klaim kode promo — atomik.
+ *
+ * Satu transaksi Firestore: baca poin → potong → bikin voucher → catat
+ * ledger + pointsTx + notifikasi. Kalau poin kurang, seluruh transaksi batal
+ * (tidak ada poin terpotong setengah jalan).
+ */
+export const claimVoucher = onCall(
+  async (request: CallableRequest<{ pointsCost: number; value: number }>) => {
+    const auth = request.auth;
+    if (!auth) throw new HttpsError('unauthenticated', 'Harus login dulu.');
+
+    const { pointsCost, value } = request.data ?? {};
+    if (!Number.isInteger(pointsCost) || pointsCost <= 0) {
+      throw new HttpsError('invalid-argument', 'pointsCost harus bilangan bulat positif.');
+    }
+    if (!Number.isInteger(value) || value <= 0 || value > 1_000_000) {
+      throw new HttpsError('invalid-argument', 'Nilai voucher tidak masuk akal.');
+    }
+
+    const uid = auth.uid;
+    const userRef = db.collection('users').doc(uid);
+    const code = `POIN${(Date.now() % 900000) + 100000}`;
+
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists) throw new HttpsError('not-found', 'Profil user belum ada.');
+      const points = Number(snap.data()?.points ?? 0);
+      if (points < pointsCost) {
+        throw new HttpsError(
+          'failed-precondition',
+          `Poin belum cukup (punya ${points}, butuh ${pointsCost}).`,
+        );
+      }
+
+      tx.update(userRef, {
+        points: FieldValue.increment(-pointsCost),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(
+        userRef.collection('vouchers').doc(code),
+        {
+          code,
+          value,
+          minSpend: 0,
+          status: 'aktif',
+          pointsCost,
+          claimedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+      tx.set(db.collection('ledger').doc(), {
+        userId: uid,
+        type: 'points_redeem' as LedgerType,
+        amount: -pointsCost,
+        status: 'done',
+        note: `Tukar ${pointsCost} poin → voucher Rp${value}`,
+        at: FieldValue.serverTimestamp(),
+      });
+      tx.set(userRef.collection('pointsTx').doc(), {
+        userId: uid,
+        type: 'redeem',
+        delta: -pointsCost,
+        balanceAfter: points - pointsCost,
+        code,
+        at: FieldValue.serverTimestamp(),
+      });
+      tx.set(
+        db.collection('notifications').doc(),
+        NOTIF(uid, 'Voucher berhasil ditukar 🎟️', `Kode ${code} senilai Rp${value.toLocaleString('id-ID')}.`),
+      );
+    });
+
+    const after = await userRef.get();
+    return { ok: true, code, value, pointsLeft: Number(after.data()?.points ?? 0) };
+  },
+);
+
+/**
+ * Buat pesanan. Harga, ongkir, diskon, total, stok, escrow, dan poin
+ * dihitung server — angka dari klien tidak dipercaya.
+ */
+export const placeOrder = onCall(
+  async (
+    request: CallableRequest<{
+      orderId: string;
+      items: OrderItem[];
+      method: string;
+      voucherCode?: string | null;
+      address?: string | null;
+    }>,
+  ) => {
+    const auth = request.auth;
+    if (!auth) throw new HttpsError('unauthenticated', 'Harus login dulu.');
+
+    const uid = auth.uid;
+    const { orderId, items, method, voucherCode, address } = request.data ?? {};
+
+    if (!orderId || !/^SL-[A-Z0-9]+$/.test(orderId)) {
+      throw new HttpsError('invalid-argument', 'orderId tidak valid.');
+    }
+    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+      throw new HttpsError('invalid-argument', 'items harus 1–50 baris.');
+    }
+    for (const it of items) {
+      if (typeof it?.productId !== 'string' || !it.productId) {
+        throw new HttpsError('invalid-argument', 'productId wajib diisi.');
+      }
+      if (!Number.isInteger(it.qty) || it.qty < 1 || it.qty > 99) {
+        throw new HttpsError('invalid-argument', 'qty harus 1–99.');
+      }
+    }
+
+    const orderRef = db.collection('orders').doc(orderId);
+    const userRef = db.collection('users').doc(uid);
+    const configRef = db.collection('config').doc('store');
+
+    const receipt = await db.runTransaction(async (tx) => {
+      const prodRefs = items.map((it) => db.collection('products').doc(it.productId));
+      const [prodSnaps, userSnap, configSnap, orderSnap] = await Promise.all([
+        tx.getAll(...prodRefs),
+        tx.get(userRef),
+        tx.get(configRef),
+        tx.get(orderRef),
+      ]);
+
+      if (orderSnap.exists) {
+        throw new HttpsError('already-exists', `Pesanan ${orderId} sudah ada.`);
+      }
+      if (!userSnap.exists) throw new HttpsError('not-found', 'Profil user belum ada.');
+
+      const cfg = configSnap.data() ?? {};
+      const freeShippingMin = Number(cfg.freeShippingMin ?? 500000);
+      const flatShipping = Number(cfg.flatShipping ?? 10000);
+      const pointsPerRupiah = Math.max(1, Number(cfg.pointsPerRupiah ?? 10000));
+
+      // ── harga & stok dari server ──
+      const lines: {
+        productId: string;
+        name: string;
+        emoji: string;
+        price: number;
+        qty: number;
+      }[] = [];
+      let subtotal = 0;
+
+      prodSnaps.forEach((snap, i) => {
+        const qty = items[i].qty;
+        if (!snap.exists) {
+          throw new HttpsError('not-found', `Produk ${items[i].productId} tidak ada.`);
+        }
+        const p = snap.data()!;
+        if (p.active === false || p.isActive === false) {
+          throw new HttpsError('failed-precondition', `${p.name} sedang tidak dijual.`);
+        }
+        const stock = Number(p.stock ?? 0);
+        if (stock > 0 && stock < qty) {
+          throw new HttpsError('failed-precondition', `Stok ${p.name} tinggal ${stock}.`);
+        }
+        const price = Number(p.price ?? 0);
+        if (price <= 0) {
+          throw new HttpsError('failed-precondition', `Harga ${p.name} belum diatur admin.`);
+        }
+        lines.push({
+          productId: items[i].productId,
+          name: String(p.name ?? ''),
+          emoji: String(p.emoji ?? '🩴'),
+          price,
+          qty,
+        });
+        subtotal += price * qty;
+      });
+
+      // ── voucher (klaim pribadi atau kode promo katalog) ──
+      let discount = 0;
+      let claimRef: DocumentReference | null = null;
+
+      if (voucherCode) {
+        const code = String(voucherCode).toUpperCase();
+        const ownRef = userRef.collection('vouchers').doc(code);
+        const ownSnap = await tx.get(ownRef);
+
+        if (ownSnap.exists) {
+          const c = ownSnap.data()!;
+          if (c.status !== 'aktif') {
+            throw new HttpsError('failed-precondition', `Voucher ${code} sudah dipakai.`);
+          }
+          if (subtotal < Number(c.minSpend ?? 0)) {
+            throw new HttpsError(
+              'failed-precondition',
+              `Minimal belanja Rp${Number(c.minSpend).toLocaleString('id-ID')} untuk ${code}.`,
+            );
+          }
+          discount = Math.min(Number(c.value ?? 0), subtotal);
+          claimRef = ownRef;
+        } else {
+          const catRef = db.collection('vouchers').doc(code);
+          const catSnap = await tx.get(catRef);
+          const v = catSnap.data();
+          if (!catSnap.exists || v?.isActive !== true) {
+            throw new HttpsError('not-found', `Voucher ${code} tidak dikenal.`);
+          }
+          if (subtotal < Number(v.minSpend ?? 0)) {
+            throw new HttpsError('failed-precondition', `Belanja belum mencapai minimum ${code}.`);
+          }
+          discount = Math.min(Number(v.value ?? 0), subtotal);
+          claimRef = ownRef;
+        }
+      }
+
+      const shipping = subtotal >= freeShippingMin ? 0 : flatShipping;
+      const total = Math.max(0, subtotal - discount + shipping);
+      const createdAt = new Date().toISOString();
+
+      tx.set(orderRef, {
+        id: orderId,
+        userId: uid,
+        method: String(method ?? 'GoPay'),
+        items: lines,
+        subtotal,
+        discount,
+        shipping,
+        total,
+        voucherCode: voucherCode ? String(voucherCode).toUpperCase() : null,
+        address: address ?? null,
+        status: 'Menunggu Pembayaran',
+        rating: 0,
+        escrowReleased: false,
+        escrowRefunded: false,
+        pointsAwarded: false,
+        createdAt,
+        createdAtTs: FieldValue.serverTimestamp(),
+        statusHistory: [{ status: 'Menunggu Pembayaran', at: createdAt, by: 'system' }],
+      });
+
+      // ── stok ──
+      lines.forEach((l, i) => {
+        tx.update(prodRefs[i], { stock: FieldValue.increment(-l.qty) });
+      });
+
+      // ── uang ditahan (escrow) ──
+      tx.set(db.collection('ledger').doc(), {
+        userId: uid,
+        orderId,
+        type: 'escrow_hold' as LedgerType,
+        amount: total,
+        status: 'held',
+        note: `Dana pesanan ${orderId} ditahan sampai selesai`,
+        at: FieldValue.serverTimestamp(),
+      });
+
+      if (claimRef) {
+        tx.set(
+          claimRef,
+          { code: String(voucherCode).toUpperCase(), value: discount, status: 'terpakai', orderId, usedAt: FieldValue.serverTimestamp() },
+          { merge: true },
+        );
+      }
+
+      tx.set(
+        db.collection('notifications').doc(),
+        NOTIF(
+          uid,
+          'Pesanan dibuat 🛍️',
+          `${orderId} • Rp${total.toLocaleString('id-ID')} via ${String(method ?? '-')}. Selesaikan pembayaran sebelum kedaluwarsa.`,
+          orderId,
+        ),
+      );
+
+      return { subtotal, discount, shipping, total, earnedPoints: Math.floor(total / pointsPerRupiah) };
+    });
+
+    return { ok: true, orderId, ...receipt };
+  },
+);
+
+/**
+ * Ubah status pesanan + efek sampingnya (lepaskan escrow, kembalikan dana,
+ * kasih poin, pulihkan stok, kirim notifikasi). Idempoten: efek uang hanya
+ * sekali per pesanan (dijaga flag di dokumen order).
+ */
+export const setOrderStatus = onCall(
+  async (
+    request: CallableRequest<{
+      orderId: string;
+      status: string;
+      resi?: string | null;
+      courier?: string | null;
+      note?: string | null;
+    }>,
+  ) => {
+    const auth = request.auth;
+    if (!auth) throw new HttpsError('unauthenticated', 'Harus login dulu.');
+
+    const { orderId, status, resi, courier, note } = request.data ?? {};
+    if (!orderId || !status) {
+      throw new HttpsError('invalid-argument', 'orderId & status wajib diisi.');
+    }
+
+    const uid = auth.uid;
+    const callerRole = (auth.token.role as string | undefined) ?? 'customer';
+    const callerEmail = (auth.token.email as string | undefined)?.toLowerCase() ?? '';
+    const claimAdmin =
+      callerRole === 'admin' ||
+      (auth.token.email_verified === true && BOOTSTRAP_ADMIN_EMAILS.includes(callerEmail));
+
+    const orderRef = db.collection('orders').doc(orderId);
+    const configRef = db.collection('config').doc('store');
+    const callerRef = db.collection('users').doc(uid);
+
+    const out = await db.runTransaction(async (tx) => {
+      const [orderSnap, configSnap, callerSnap] = await Promise.all([
+        tx.get(orderRef),
+        tx.get(configRef),
+        tx.get(callerRef),
+      ]);
+      if (!orderSnap.exists) throw new HttpsError('not-found', `Pesanan ${orderId} tidak ada.`);
+
+      // Admin = punya custom claim, ATAU dokumen profilnya berrole admin
+      // (dokumen ini server-only untuk field `role`, lihat firestore.rules).
+      // Cadangan untuk emulator, di mana email belum terverifikasi.
+      const isAdmin = claimAdmin || callerSnap.data()?.role === 'admin';
+
+      const o = orderSnap.data()!;
+      const owner = o.userId === uid;
+      if (!owner && !isAdmin) {
+        throw new HttpsError('permission-denied', 'Bukan pesanan Anda.');
+      }
+
+      const from = String(o.status ?? '');
+      if (from === status) {
+        return { ok: true, status, noop: true };
+      }
+      if (!isAdmin) {
+        const allowed = OWNER_TRANSITIONS[status] ?? [];
+        if (!allowed.includes(from)) {
+          throw new HttpsError(
+            'failed-precondition',
+            `Pelanggan tidak boleh mengubah ${from} → ${status}.`,
+          );
+        }
+      }
+
+      const now = new Date().toISOString();
+      const patch: Record<string, unknown> = {
+        status,
+        statusHistory: FieldValue.arrayUnion({ status, at: now, by: isAdmin ? 'admin' : 'customer' }),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      if (resi != null) patch.resi = resi;
+      if (courier != null) patch.courier = courier;
+
+      const pointsPerRupiah = Math.max(1, Number(configSnap.data()?.pointsPerRupiah ?? 10000));
+      const total = Number(o.total ?? 0);
+      const sideEffects: string[] = [];
+      let earnedPoints = Number(o.earnedPoints ?? 0);
+
+      // ── Selesai: escrow dilepas ke penjual + poin masuk ke pembeli ──
+      if (status === 'Selesai' && o.escrowReleased !== true) {
+        tx.set(db.collection('ledger').doc(), {
+          userId: o.userId,
+          orderId,
+          type: 'escrow_release' as LedgerType,
+          amount: total,
+          status: 'released',
+          note: `Dana pesanan ${orderId} diteruskan ke penjual`,
+          at: FieldValue.serverTimestamp(),
+        });
+        earnedPoints = Math.floor(total / pointsPerRupiah);
+        tx.set(
+          db.collection('users').doc(o.userId as string),
+          {
+            points: FieldValue.increment(earnedPoints),
+            earned: FieldValue.increment(earnedPoints),
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
+        tx.set(db.collection('ledger').doc(), {
+          userId: o.userId,
+          orderId,
+          type: 'points_earn' as LedgerType,
+          amount: earnedPoints,
+          status: 'done',
+          note: `Poin belanja dari ${orderId}`,
+          at: FieldValue.serverTimestamp(),
+        });
+        tx.set(db.collection('users').doc(o.userId as string).collection('pointsTx').doc(), {
+          userId: o.userId,
+          type: 'earn',
+          delta: earnedPoints,
+          orderId,
+          at: FieldValue.serverTimestamp(),
+        });
+        patch.escrowReleased = true;
+        patch.pointsAwarded = true;
+        patch.earnedPoints = earnedPoints;
+        sideEffects.push('escrow_release', 'points_earn');
+      }
+
+      // ── Refund / batal: dana dikembalikan + stok pulih ──
+      if ((status === 'Refund' || status === 'Dibatalkan') && o.escrowRefunded !== true) {
+        tx.set(db.collection('ledger').doc(), {
+          userId: o.userId,
+          orderId,
+          type: 'escrow_refund' as LedgerType,
+          amount: total,
+          status: 'refunded',
+          note: `Dana pesanan ${orderId} dikembalikan`,
+          at: FieldValue.serverTimestamp(),
+        });
+        const lines = (o.items as { productId: string; qty: number }[] | undefined) ?? [];
+        for (const l of lines) {
+          tx.update(db.collection('products').doc(l.productId), {
+            stock: FieldValue.increment(Number(l.qty ?? 1)),
+          });
+        }
+        patch.escrowRefunded = true;
+        sideEffects.push('escrow_refund', 'stock_restore');
+      }
+
+      tx.update(orderRef, patch);
+      tx.set(
+        db.collection('notifications').doc(),
+        NOTIF(
+          o.userId as string,
+          `Pesanan ${orderId}: ${status}`,
+          note ?? `Status pesanan Anda berubah menjadi "${status}".`,
+          orderId,
+        ),
+      );
+
+      return { ok: true, from, status, sideEffects, earnedPoints };
+    });
+
+    return out;
+  },
+);
+
+/**
+ * Ringkasan dompet (poin & escrow) dihitung server dari ledger + profil.
+ * Klien tidak perlu menjumlahkan sendiri, jadi angkanya tidak bisa dipalsukan.
+ */
+export const getWallet = onCall(async (request: CallableRequest) => {
+  const auth = request.auth;
+  if (!auth) throw new HttpsError('unauthenticated', 'Harus login dulu.');
+  const uid = auth.uid;
+
+  const [userSnap, ledgerSnap] = await Promise.all([
+    db.collection('users').doc(uid).get(),
+    db.collection('ledger').where('userId', '==', uid).get(),
+  ]);
+
+  let escrow = 0;
+  let refunded = 0;
+  let paidSeller = 0;
+  const holds: { orderId: string; amount: number }[] = [];
+  ledgerSnap.forEach((d) => {
+    const e = d.data();
+    const amount = Number(e.amount ?? 0);
+    if (e.type === 'escrow_hold' && e.status === 'held') {
+      holds.push({ orderId: String(e.orderId ?? ''), amount });
+    }
+    if (e.type === 'escrow_refund') refunded += amount;
+    if (e.type === 'escrow_release') paidSeller += amount;
+  });
+
+  // Escrow yang masih ditahan = pesanan yang BELUM selesai/refund. Ledger
+  // bersifat append-only, jadi status terkini dibaca dari dokumen ordernya
+  // (kalau tidak, dana yang sudah dilepas tetap ikut terhitung "ditahan").
+  const orderIds = [...new Set(holds.map((h) => h.orderId).filter(Boolean))];
+  const orders = await Promise.all(
+    orderIds.map((id) => db.collection('orders').doc(id).get()),
+  );
+  const settled = new Set(
+    orders
+      .filter((s) => {
+        const o = s.data();
+        return s.exists && (o?.escrowReleased === true || o?.escrowRefunded === true);
+      })
+      .map((s) => s.id),
+  );
+  for (const h of holds) {
+    if (!settled.has(h.orderId)) escrow += h.amount;
+  }
+
+  return {
+    points: Number(userSnap.data()?.points ?? 0),
+    earned: Number(userSnap.data()?.earned ?? 0),
+    escrow,
+    refunded,
+    paidSeller,
   };
 });

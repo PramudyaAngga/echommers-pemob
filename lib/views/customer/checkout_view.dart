@@ -29,7 +29,7 @@ class _CoState extends State<Checkout> {
   late final sub = widget.items.fold<int>(0, (s, p) => s + p.price);
   late final total = sub - widget.disc + widget.ship;
 
-  bool pay() {
+  Future<bool> pay() async {
     if (addr.isEmpty) {
       toast(context, 'Tambahkan alamat pengiriman dulu', secs: 2);
       return false;
@@ -41,14 +41,20 @@ class _CoState extends State<Checkout> {
       widget.items,
       total,
       m,
+      voucherCode: widget.voucher,
+      address: addr,
     );
-    app.update(() {
-      app.orders.insert(0, o);
-      if (widget.voucher != null) app.usedCodes.add(widget.voucher!);
-      for (final p in widget.items) {
-        app.cart.remove(p);
-      }
-    });
+
+    // Dihitung & dibuat server (Functions `placeOrder`): harga, diskon,
+    // ongkir, total, stok, dan escrow. Kalau server menolak, tampilkan
+    // alasannya dan jangan pindah halaman.
+    try {
+      await app.checkout(o);
+    } catch (e) {
+      toast(context, 'Checkout ditolak server: $e', secs: 4);
+      return false;
+    }
+    if (!mounted) return false;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => PaymentPage(o)),
@@ -513,7 +519,7 @@ class _CoState extends State<Checkout> {
               ],
             ),
             const SizedBox(height: 8),
-            PButton('Bayar Sekarang – ${rp(total)}', pay, icon: Icons.lock),
+            PButton('Bayar Sekarang – ${rp(total)}', () => pay(), icon: Icons.lock),
           ],
         ),
       ),

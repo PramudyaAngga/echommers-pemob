@@ -16,6 +16,11 @@ class Order {
   final String userId;
   final DateTime? createdAt;
 
+  /// Kode voucher yang dipakai (kalau ada) & alamat pengiriman.
+  /// Dikirim ke Functions `placeOrder` — server yang memvalidasi & menghitung.
+  final String? voucherCode;
+  final String? address;
+
   /// Dipasang oleh OrderRepository. `null` = mode lokal (tanpa Firestore).
   static Future<void> Function(String orderId, Map<String, dynamic> patch)?
       onPatch;
@@ -27,6 +32,8 @@ class Order {
     this.method, {
     this.userId = '',
     this.createdAt,
+    this.voucherCode,
+    this.address,
   });
 
   String _status = 'Menunggu Pembayaran';

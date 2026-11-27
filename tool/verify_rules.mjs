@@ -7,11 +7,14 @@
  *
  * Yang diuji:
  *   1. produk bisa dibaca tanpa login, tapi tidak bisa ditulis
- *   2. user bisa bikin profilnya sendiri (role customer, poin 0)
+ *   2. user bisa melengkapi profilnya sendiri, tapi TIDAK bisa menyentuh
+ *      role/points/ledger (field hak server)
  *   3. user TIDAK bisa menaikkan role/poin sendiri
  *   4. user bisa baca/tulis cart & prefs miliknya
  *   5. user TIDAK bisa menyentuh cart user lain
- *   6. user bisa membuat order untuk dirinya sendiri
+ *   6. pesanan TIDAK bisa dibuat/diubah dari klien — hanya Functions
+ *      `placeOrder` / `setOrderStatus` yang boleh (harga & escrow dari server)
+ *   7. user lain tidak bisa membaca/mengubah pesanan kita
  */
 const PROJECT = process.env.GCLOUD_PROJECT ?? 'pemob-61501';
 const FS = process.env.FIRESTORE_EMULATOR_PORT ?? 8090;
@@ -34,10 +37,15 @@ const val = (v) => {
 const fields = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)]));
 
 let token = null;
-async function req(method, path, body, { auth = true, base = BASE } = {}) {
+async function req(method, path, body, { auth = true, base = BASE, owner = false, mask = null } = {}) {
   const headers = { 'Content-Type': 'application/json' };
-  if (auth && token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`${base}/${path}`, {
+  if (owner) headers.Authorization = 'Bearer owner'; // peran server (Functions)
+  else if (auth && token) headers.Authorization = `Bearer ${token}`;
+  // PENTING: PATCH di Firestore REST TANPA updateMask mengganti SELURUH
+  // dokumen (field lain dianggap dihapus) — rules akan menolaknya karena
+  // `affectedKeys` ikut memuat field yang hilang. Selalu kirim mask.
+  const qs = mask ? `?${mask.map((f) => `updateMask.fieldPaths=${f}`).join('&')}` : '';
+  const res = await fetch(`${base}/${path}${qs}`, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
@@ -67,6 +75,10 @@ async function signUp(tag) {
 const alice = await signUp('alice');
 const bob = await signUp('bob');
 
+// Trigger `onUserCreated` sudah membuat dokumen users/{uid} (role customer),
+// jadi tunggu sebentar supaya tidak balapan dengan pemeriksaan di bawah.
+await new Promise((r) => setTimeout(r, 2000));
+
 // 1. produk tanpa login
 token = null;
 check('produk dibaca tanpa login', await req('GET', 'products/1', null, { auth: false }), 200);
@@ -79,24 +91,30 @@ check(
 // 2 & 3. profil sendiri
 token = alice.idToken;
 check(
-  'bikin profil sendiri (customer, 0 poin)',
+  'lengkapi profil sendiri (nama + email)',
   await req('PATCH', `users/${alice.localId}`, {
-    fields: fields({
-      name: 'Alice',
-      email: alice.email,
-      role: 'customer',
-      points: 0,
-      earned: 0,
-      isActive: true,
-    }),
-  }),
+    fields: fields({ name: 'Alice', email: alice.email, lastLoginAt: new Date().toISOString() }),
+  }, { mask: ['name', 'email', 'lastLoginAt'] }),
   200,
 );
 check(
-  'naikkan role jadi admin DITOLAK',
-  await req('PATCH', `users/${alice.localId}`, { fields: fields({ role: 'admin' }) }),
+  'tulis points sendiri DITOLAK',
+  await req('PATCH', `users/${alice.localId}`, { fields: fields({ points: 999 }) }, { mask: ['points'] }),
   [403],
 );
+check(
+  'naikkan role jadi admin DITOLAK',
+  await req('PATCH', `users/${alice.localId}`, { fields: fields({ role: 'admin' }) }, { mask: ['role'] }),
+  [403],
+);
+check(
+  'tulis ledger sendiri DITOLAK',
+  await req('PATCH', 'ledger/hack', {
+    fields: fields({ userId: alice.localId, type: 'escrow_release', amount: 999999 }),
+  }),
+  [403],
+);
+check('baca ledger orang lain DITOLAK', await req('GET', 'ledger/apa-saja'), [403, 404]);
 
 // 4. cart & prefs milik sendiri
 check(
@@ -125,40 +143,66 @@ check(
 );
 check('baca profil user lain ditolak', await req('GET', `users/${bob.localId}`), [403]);
 
-// 6. order milik sendiri
+// 6. pesanan: dibuat server, klien hanya boleh melengkapi data pesanannya
 const orderId = `SL-UJI-${Date.now() % 100000}`;
+const orderDoc = {
+  id: orderId,
+  userId: alice.localId,
+  method: 'GoPay',
+  subtotal: 350000,
+  total: 360000,
+  status: 'Menunggu Pembayaran',
+  rating: 0,
+  escrowReleased: false,
+  escrowRefunded: false,
+  items: [{ productId: '1', name: 'Cloud Marshmallow Slide', price: 350000, qty: 1 }],
+  createdAt: new Date().toISOString(),
+};
+
+// Dokumen pesanan dibuat Functions (di sini disimulasikan dengan akses owner).
 check(
-  'bikin order sendiri',
-  await req('PATCH', `orders/${orderId}`, {
-    fields: fields({
-      id: orderId,
-      userId: alice.localId,
-      method: 'Transfer ke Admin',
-      total: 350000,
-      status: 'Menunggu Pembayaran',
-      rating: 0,
-      items: [{ productId: '1', name: 'Cloud Magnetic Slide', price: 350000, qty: 1 }],
-      createdAt: new Date().toISOString(),
-    }),
-  }),
+  'server (Functions) bikin order',
+  await req('PATCH', `orders/${orderId}`, { fields: fields(orderDoc) }, { owner: true }),
   200,
 );
 check('baca order sendiri', await req('GET', `orders/${orderId}`), 200);
+check(
+  'bikin order langsung dari klien DITOLAK',
+  await req('PATCH', 'orders/SL-HACK-1', {
+    fields: fields({ ...orderDoc, id: 'SL-HACK-1' }),
+  }),
+  [403],
+);
+check(
+  'ubah status pesanan dari klien DITOLAK',
+  await req('PATCH', `orders/${orderId}`, { fields: fields({ status: 'Selesai' }) }, { mask: ['status'] }),
+  [403],
+);
+check(
+  'ubah total pesanan dari klien DITOLAK',
+  await req('PATCH', `orders/${orderId}`, { fields: fields({ total: 1 }) }, { mask: ['total'] }),
+  [403],
+);
+check(
+  'isi bukti bayar sendiri DIIZINKAN',
+  await req('PATCH', `orders/${orderId}`, {
+    fields: fields({ payProof: 'C:/bukti/bayar.jpg' }),
+  }, { mask: ['payProof'] }),
+  200,
+);
 
-// 7. order untuk orang lain
-const orderId2 = `SL-UJI2-${Date.now() % 100000}`;
+// 7. pesanan orang lain
+token = bob.idToken;
+check('baca order milik user lain DITOLAK', await req('GET', `orders/${orderId}`), [403]);
+check(
+  'ubah status order orang lain DITOLAK',
+  await req('PATCH', `orders/${orderId}`, { fields: fields({ status: 'Refund' }) }, { mask: ['status'] }),
+  [403],
+);
 check(
   'bikin order atas nama orang lain DITOLAK',
-  await req('PATCH', `orders/${orderId2}`, {
-    fields: fields({
-      id: orderId2,
-      userId: bob.localId,
-      method: 'GoPay',
-      total: 1000,
-      status: 'Menunggu Pembayaran',
-      items: [],
-      createdAt: new Date().toISOString(),
-    }),
+  await req('PATCH', 'orders/SL-UJI2', {
+    fields: fields({ ...orderDoc, id: 'SL-UJI2', userId: bob.localId }),
   }),
   [403],
 );

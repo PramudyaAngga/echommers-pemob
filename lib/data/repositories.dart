@@ -7,6 +7,7 @@ import '../models/order_model.dart';
 import '../models/product_model.dart';
 import '../models/store_config.dart';
 import 'refs.dart';
+import 'functions.dart';
 
 /// Data layer Fase 1: semua baca/tulis Firestore lewat sini.
 ///
@@ -258,19 +259,106 @@ class OrderRepository {
   static int _newestFirst(Order a, Order b) =>
       (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0));
 
+  /// Buat pesanan lewat Functions `placeOrder`.
+  ///
+  /// Klien HANYA mengirim niat (produk + jumlah + voucher). Harga, diskon,
+  /// ongkir, total, pemotongan stok, dan escrow dihitung server; dokumen
+  /// `orders/{id}` dibuat Functions (rules menolak create dari klien).
   Future<void> create(Order o) async {
-    final uid = Refs.uid;
-    if (o.id.isEmpty || uid == null) return;
-    final data = o.toMap()
-      ..['userId'] = o.userId.isEmpty ? uid : o.userId
-      ..putIfAbsent(
-          'createdAt', () => DateTime.now().toUtc().toIso8601String());
-    await Refs.orders.doc(o.id).set(data, SetOptions(merge: true));
+    if (o.id.isEmpty || Refs.uid == null) return;
+
+    // Produk yang sama beberapa kali = qty, bukan baris terpisah.
+    final qty = <String, int>{};
+    for (final p in o.items) {
+      qty[p.id] = (qty[p.id] ?? 0) + 1;
+    }
+    if (qty.isEmpty) return;
+
+    await Fns.placeOrder(
+      orderId: o.id,
+      items: [
+        for (final e in qty.entries) {'productId': e.key, 'qty': e.value},
+      ],
+      method: o.method,
+      voucherCode: o.voucherCode,
+      address: o.address,
+    );
+
+    // Dokumen pesanan (harga, diskon, ongkir, total versi server) dibuat
+    // Functions; snapshot masuk lewat stream `watchMine()` di AppState.
   }
 
   Future<void> patch(String id, Map<String, dynamic> data) async {
     if (id.isEmpty) return;
+
+    // Perubahan status = transisi server-authoritative: escrow, poin, stok,
+    // dan notifikasi diurus Functions `setOrderStatus`.
+    final status = data['status'] as String?;
+    if (status != null) {
+      await Fns.setOrderStatus(
+        orderId: id,
+        status: status,
+        resi: data['resi'] as String?,
+        courier: data['courier'] as String?,
+      );
+      final rest = Map<String, dynamic>.of(data)
+        ..remove('status')
+        ..remove('resi')
+        ..remove('courier');
+      if (rest.isEmpty) return;
+      data = rest;
+    }
+
     await Refs.orders.doc(id).set(data, SetOptions(merge: true));
+  }
+}
+
+/// Voucher yang dimiliki user (hasil tukar poin / klaim kode) — ditulis
+/// Functions, klien hanya membaca.
+class VoucherClaimRepository {
+  Stream<Map<String, int>> watchMine() {
+    final col = Refs.userSub('vouchers');
+    if (col == null) return const Stream.empty();
+    return col.snapshots().map((s) => {
+          for (final d in s.docs)
+            if ((d.data()['status'] ?? 'aktif') == 'aktif')
+              d.id: (d.data()['value'] as num?)?.toInt() ?? 0,
+        });
+  }
+}
+
+/// Satu baris ledger server (escrow / poin).
+class LedgerRow {
+  final String type, status, orderId;
+  final int amount;
+
+  LedgerRow({
+    required this.type,
+    required this.status,
+    required this.amount,
+    required this.orderId,
+  });
+}
+
+/// Ledger keuangan user — sumber angka "dompet" di layar profil.
+/// Ditulis Functions; klien hanya menjumlahkan untuk ditampilkan.
+class LedgerRepository {
+  Stream<List<LedgerRow>> watchMine() {
+    final uid = Refs.uid;
+    if (uid == null) return const Stream.empty();
+    return Refs.db
+        .collection('ledger')
+        .where('userId', isEqualTo: uid)
+        .snapshots()
+        .map((s) => [
+              for (final d in s.docs)
+                LedgerRow(
+                  type: (d.data()['type'] ?? '') as String,
+                  status: (d.data()['status'] ?? '') as String,
+                  amount: (d.data()['amount'] as num?)?.toInt() ?? 0,
+                  orderId: (d.data()['orderId'] ?? '') as String,
+                ),
+            ]);
   }
 }
 

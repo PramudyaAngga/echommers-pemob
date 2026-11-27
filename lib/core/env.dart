@@ -33,4 +33,5 @@ class Env {
 
   static int get firestorePort => 8090;
   static int get authPort => 9099;
+  static int get functionsPort => 5001;
 }

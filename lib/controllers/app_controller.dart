@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../data/functions.dart';
 import '../core/constants.dart';
 import '../data/repositories.dart';
 import '../data/sync.dart';
@@ -32,6 +33,8 @@ class AppState extends ChangeNotifier {
   final _notifRepo = NotificationRepository();
   final _chatRepo = ChatRepository();
   final _prefsRepo = PrefsRepository();
+  final _voucherRepo = VoucherClaimRepository();
+  final _ledgerRepo = LedgerRepository();
 
   // ── cache ──
   RemoteList<Product> cart = RemoteList<Product>();
@@ -115,6 +118,15 @@ class AppState extends ChangeNotifier {
     _listen(_wishlistRepo.watch(), (ids) => wishlist.replaceAll(ids));
     _listen(_notifRepo.watchMine(), (list) => notifications.replaceAll(list));
     _listen(_prefsRepo.watch(), _applyPrefs);
+
+    // Voucher yang dimiliki (ditulis Functions `claimVoucher`).
+    _listen(_voucherRepo.watchMine(), (m) {
+      myVouchers = {...myVouchers, ...m};
+      notifyListeners();
+    });
+
+    // Ledger server = sumber angka dompet (escrow, refund, dana ke penjual).
+    _listen(_ledgerRepo.watchMine(), _applyLedger);
 
     _listen(
       isAdmin ? _orderRepo.watchAll() : _orderRepo.watchMine(),
@@ -307,15 +319,71 @@ class AppState extends ChangeNotifier {
   int? voucherValue(String k) =>
       usedCodes.contains(k) ? null : (myVouchers[k] ?? promoCodes[k]);
 
-  String? redeem(int cost, int value) {
+  /// Tukar poin jadi voucher. Perhitungan & pemotongan poin terjadi di server
+  /// (Functions `claimVoucher`) dalam satu transaksi — klien tidak bisa
+  /// "membuat" poin atau voucher sendiri.
+  Future<String?> redeem(int cost, int value) async {
     if (points < cost) return null;
-    final code = 'POIN${DateTime.now().microsecondsSinceEpoch % 900000 + 100000}';
+    final res = await Fns.claimVoucher(pointsCost: cost, value: value);
+    final code = res['code'] as String?;
+    if (code == null) return null;
     update(() {
-      points -= cost;
+      points = (res['pointsLeft'] as num?)?.toInt() ?? points - cost;
       myVouchers[code] = value;
     });
-    _savePrefs();
     return code;
+  }
+
+  /// Checkout: dokumen pesanan dibuat Functions `placeOrder` (harga, diskon,
+  /// ongkir, total, stok, escrow dihitung server), lalu cache lokal dirapikan.
+  ///
+  /// Melempar error kalau server menolak (stok habis, voucher tidak sah, dsb.)
+  /// supaya view bisa menampilkan pesannya — bukan diam-diam gagal.
+  Future<void> checkout(Order o) async {
+    await _orderRepo.create(o);
+    update(() {
+      for (final p in o.items) {
+        cart.remove(p);
+      }
+      if (o.voucherCode != null) usedCodes.add(o.voucherCode!);
+    });
+  }
+
+  /// Angka dompet dari ledger server. Kalau ledger kosong (Functions belum
+  /// dijalankan / belum ada transaksi), pakai hitungan lokal dari status
+  /// pesanan supaya layar tetap masuk akal.
+  void _applyLedger(List<LedgerRow> rows) {
+    if (rows.isEmpty) {
+      _recomputeLedger();
+      notifyListeners();
+      return;
+    }
+    var e = 0, r = 0, p = 0;
+    // Pesanan yang sudah selesai/refund tidak lagi dihitung "ditahan" —
+    // ledger bersifat append-only, status terkini ada di dokumen ordernya.
+    final settled = {
+      for (final o in orders)
+        if (o.status == 'Selesai' ||
+            o.status == 'Refund' ||
+            o.status == 'Dibatalkan')
+          o.id,
+    };
+    for (final row in rows) {
+      switch (row.type) {
+        case 'escrow_hold':
+          if (row.status == 'held' && !settled.contains(row.orderId)) {
+            e += row.amount;
+          }
+        case 'escrow_refund':
+          r += row.amount;
+        case 'escrow_release':
+          p += row.amount;
+      }
+    }
+    escrow = e;
+    refunded = r;
+    paidSeller = p;
+    notifyListeners();
   }
 
   Address? get mainAddress => addresses.isEmpty

@@ -143,22 +143,19 @@ service cloud.firestore {
       allow read: if signedIn()
         && (resource.data.userId == uid() || admin());
 
-      // Status yang boleh dibuat client: hanya draft pembayaran.
-      // Total & harga TIDAK dipercaya — Functions menghitung ulang.
-      allow create: if signedIn()
-        && request.resource.data.userId == uid()
-        && request.resource.data.status == 'Menunggu Pembayaran'
-        && request.resource.data.keys().hasAll(
-             ['userId', 'items', 'total', 'method', 'createdAt'])
-        && request.resource.data.items.size() > 0;
+      // Pembuatan pesanan HANYA lewat Functions `placeOrder`: harga, diskon,
+      // ongkir, total, stok, dan escrow dihitung server. Tulisan langsung
+      // dari klien ditolak.
+      allow create: if false;
 
-      // Client hanya boleh membatalkan order miliknya sendiri,
-      // dan hanya dari status tertentu. Transisi lainnya lewat Functions.
+      // Pemilik hanya boleh melengkapi / mengubah data pesanannya sendiri
+      // (bukti bayar, rating, komplain). Status & angka uang tidak bisa
+      // ditulis klien — semua lewat Functions `setOrderStatus`.
       allow update: if signedIn()
         && resource.data.userId == uid()
         && request.resource.data.userId == resource.data.userId
-        && request.resource.data.status == 'Dibatalkan'
-        && resource.data.status == 'Menunggu Pembayaran';
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['payProof', 'rating', 'complaint', 'proof']);
 
       // Admin boleh mengubah semua field order (verifikasi, kirim, refund).
       allow update: if admin();
@@ -219,8 +216,10 @@ service cloud.firestore {
 
     // ---------- Ledger (escrow / payout / refund) ----------
     // Catatan keuangan bersifat append-only dan HANYA ditulis server.
+    // Pemilik boleh membacanya (dipakai layar "dompet"), tulisan tetap ditolak.
     match /ledger/{entryId} {
-      allow read: if admin();
+      allow read: if signedIn()
+        && (resource.data.userId == uid() || admin());
       allow write: if false;
     }
 

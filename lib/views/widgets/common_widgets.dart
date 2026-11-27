@@ -151,23 +151,26 @@ class _PState extends State<PButton> {
                           key: const ValueKey('d'),
                           color: o ? Colors.green : Colors.white,
                         )
-                      : Row(
-                          key: const ValueKey('n'),
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (widget.icon != null) ...[
-                              Icon(widget.icon, color: fg, size: 20),
-                              const SizedBox(width: 8),
-                            ],
-                            Text(
-                              widget.label,
-                              style: TextStyle(
-                                color: fg,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            key: const ValueKey('n'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (widget.icon != null) ...[
+                                Icon(widget.icon, color: fg, size: 20),
+                                const SizedBox(width: 8),
+                              ],
+                              Text(
+                                widget.label,
+                                style: TextStyle(
+                                  color: fg,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
             ),
           ),
