@@ -22,11 +22,16 @@ functions/src/index.ts   # health, onUserCreated, setUserRole, seedCatalog
 
 ## Perlu action manual
 
-1. **Aktifkan Storage:** Console → Storage → *Get Started* → lokasi `asia-southeast2`, lalu `firebase deploy --only storage`
-2. **Upgrade ke Blaze** (wajib untuk Cloud Functions & push notif), lalu:
+1. **Aktifkan billing (Blaze)** — ini akar masalahnya. `projects/pemob-61501/billingInfo` → `billingEnabled: false`, jadi Cloud Storage & Cloud Functions **nggak bisa dibuat/deploy** (error: *"The billing account for the owning project is disabled in state absent"*).
+   - Buka https://console.firebase.google.com/project/pemob-61501/usage/details → **Upgrade** → Blaze.
+   - Butuh kartu. Selama masih Spark: Firestore + Auth + rules jalan normal, tapi Storage & Functions mati.
+2. **Setelah Blaze aktif**, jalankan:
    ```bash
-   cd functions && npm install && npm run build && cd .. && firebase deploy --only functions
+   firebase deploy --only storage,functions
    ```
+   Storage bucket default (`pemob-61501.firebasestorage.app`) akan dibuat otomatis saat deploy, atau klik *Get Started* di menu Storage.
+
+> Sudah aktif & terverifikasi: **Firestore** (`asia-southeast2`, `FIRESTORE_NATIVE`), **rules** (deployed, deny-by-default), **katalog seed** (5 produk + config + 1 voucher).
 
 ## Perintah
 
