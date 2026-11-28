@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../controllers/auth_controller.dart';
+import '../../core/env.dart';
 import '../../core/theme.dart';
 import '../../models/user_model.dart';
 import '../widgets/common_widgets.dart';
@@ -70,6 +71,56 @@ class _LoginState extends State<Login> {
     }
   }
 
+  /// Emulator sering di-restart → akun uji lama hilang dan login jadi gagal
+  /// terus. Tombol ini bikin akun baru sekaligus langsung masuk.
+  Future<void> _quickTest(BuildContext c) async {
+    final n = DateTime.now().millisecondsSinceEpoch % 100000;
+    final em = 'uji$n@contoh.test';
+    const pw = 'rahasia123';
+    mail.text = em;
+    pass.text = pw;
+    setState(() {});
+    await authRun(c, () async {
+      try {
+        await Auth.register('Uji $n', em, pw);
+      } on AuthException {
+        await Auth.login(em, pw); // emailnya sudah ada → langsung masuk
+      }
+    });
+  }
+
+  /// Info ke mana app ini bicara. Salah mode (misal lupa
+  /// `--dart-define=USE_EMULATOR=true`) itu penyebab nomor satu "login gagal
+  /// terus" — jadi ditampilkan, bukan disembunyikan.
+  Widget _modeNotice() {
+    final local = !Auth.firebaseOn;
+    final color = local
+        ? Colors.red.shade700
+        : (Env.useEmulator ? Colors.orange.shade900 : Colors.blueGrey.shade700);
+    final text = local
+        ? 'Mode lokal: server tidak tersambung, akun cuma hidup di memori '
+            '(hilang begitu halaman di-refresh).'
+        : 'Terhubung ke ${Auth.modeLabel}.';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: .35)),
+      ),
+      child: Row(
+        children: [
+          Icon(local ? Icons.cloud_off : Icons.cloud_done, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, style: TextStyle(fontSize: 12, color: color)),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext c) => Scaffold(
         body: ListView(
@@ -78,6 +129,7 @@ class _LoginState extends State<Login> {
               'Halo! Yuk masuk & lanjut belanja',
               'Sandal Crocs favoritmu menunggu: Clog, Slide, Jibbitz & lainnya.',
             ),
+            _modeNotice(),
             Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -127,6 +179,15 @@ class _LoginState extends State<Login> {
                     () => authRun(c, () => Auth.login(mail.text, pass.text)),
                     icon: Icons.login,
                   ),
+                  if (Env.useEmulator) ...[
+                    const SizedBox(height: 10),
+                    PButton(
+                      'Bikin akun uji & masuk (emulator)',
+                      () => _quickTest(c),
+                      icon: Icons.science_outlined,
+                      outline: true,
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   const Center(
                     child: Text(

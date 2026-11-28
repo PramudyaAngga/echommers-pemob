@@ -71,6 +71,14 @@ class AppState extends ChangeNotifier {
   final _subs = <StreamSubscription<dynamic>>[];
   final _seededRooms = <String>{};
 
+  /// Dipakai dari luar (auth controller) untuk menandai masalah sinkronisasi
+  /// tanpa menganggap proses login-nya sendiri gagal.
+  void markSyncError(String message) {
+    syncError = message;
+    connected = false;
+    notifyListeners();
+  }
+
   // ─────────────────────────── attach / detach ───────────────────────────
 
   /// Dipanggil setelah login berhasil. Semua stream Firestore dibuka di sini.

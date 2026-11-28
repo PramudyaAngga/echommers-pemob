@@ -77,7 +77,40 @@ class Auth {
     } catch (e) {
       debugPrint('[auth] ensureProfile gagal: $e');
     }
-    app.attach(u.uid, isAdmin: adminEmails.contains(mail));
+    try {
+      app.attach(u.uid, isAdmin: adminEmails.contains(mail));
+    } catch (e) {
+      // Login-nya sendiri sudah berhasil — jangan dilaporkan sebagai "gagal
+      // masuk". Kalau sinkronisasi yang bermasalah, banner "data server belum
+      // tersambung" yang ngasih tahu.
+      debugPrint('[auth] attach gagal: $e');
+      app.markSyncError('Sinkronisasi gagal: $e');
+    }
+  }
+
+  /// Ke mana app ini bicara — ditampilkan di layar login biar salah mode
+  /// langsung ketahuan (emulator vs cloud vs mode lokal).
+  static String get modeLabel {
+    if (!firebaseOn) return 'Mode lokal (server tidak tersambung)';
+    return Env.useEmulator
+        ? 'Emulator lokal ${Env.host}:${Env.authPort}'
+        : 'Firebase cloud (project pemob-61501)';
+  }
+
+  /// Error di luar FirebaseAuthException (plugin/JS/emulator mati).
+  static String _friendly(Object e) {
+    final s = e.toString();
+    if (s.toUpperCase().contains('BILLING_NOT_ENABLED')) {
+      return 'Auth online belum aktif (project masih kena pembatasan billing). '
+          'Jalankan app dengan --dart-define=USE_EMULATOR=true — lihat README.';
+    }
+    if (s.contains('network-request-failed') || s.contains('SocketException')) {
+      return Env.useEmulator
+          ? 'Tidak bisa menghubungi emulator Auth (${Env.host}:${Env.authPort}). '
+              'Pastikan "firebase emulators:start" masih jalan.'
+          : 'Tidak ada koneksi internet.';
+    }
+    return 'Gagal: $s';
   }
 
   static String _msg(FirebaseAuthException e) => switch (e.code) {
@@ -89,15 +122,30 @@ class Auth {
         'invalid-credential' =>
           'Email atau kata sandi salah.',
         'too-many-requests' => 'Terlalu banyak percobaan, coba lagi nanti.',
-        'network-request-failed' => 'Tidak ada koneksi internet.',
+        'network-request-failed' => Env.useEmulator
+            ? 'Tidak bisa menghubungi emulator Auth (${Env.host}:${Env.authPort}). '
+                'Pastikan "firebase emulators:start" masih jalan.'
+            : 'Tidak ada koneksi internet.',
         'account-exists-with-different-credential' =>
           'Email ini terdaftar dengan metode masuk lain.',
         'invalid-verification-code' => 'Kode OTP salah.',
         'session-expired' => 'Kode OTP kedaluwarsa, kirim ulang kode.',
         'invalid-phone-number' => 'Nomor HP tidak valid.',
         'quota-exceeded' => 'Kuota SMS hari ini habis, coba lagi nanti.',
+        'configuration-not-found' ||
+        'operation-not-allowed' ||
+        'internal-error' =>
+          _billingHint(e),
         _ => 'Gagal: ${e.message ?? e.code}',
       };
+
+  /// Kalau project asli masih kena BILLING_NOT_ENABLED, semua panggilan auth
+  /// gagal dengan pesan mentah yang bikin bingung — terjemahkan.
+  static String _billingHint(FirebaseAuthException e) =>
+      (e.message ?? '').toUpperCase().contains('BILLING')
+          ? 'Auth online belum aktif: project masih kena pembatasan billing. '
+              'Jalankan app dengan --dart-define=USE_EMULATOR=true — lihat README.'
+          : 'Gagal: ${e.message ?? e.code}';
 
   static Future<void> register(String username, String mail, String pass) async {
     username = username.trim();
@@ -117,6 +165,8 @@ class Auth {
         await _afterAuth(c.user!);
       } on FirebaseAuthException catch (e) {
         throw AuthException(_msg(e));
+      } catch (e) {
+        throw AuthException(_friendly(e));
       }
     } else {
       if (_local.containsKey(mail)) {
@@ -140,6 +190,8 @@ class Auth {
         await _afterAuth(c.user!);
       } on FirebaseAuthException catch (e) {
         throw AuthException(_msg(e));
+      } catch (e) {
+        throw AuthException(_friendly(e));
       }
     } else {
       final a = _local[mail];
