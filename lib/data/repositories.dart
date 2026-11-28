@@ -94,6 +94,13 @@ class UserRepository {
         );
   }
 
+  /// Baca profil sekali (bukan stream) — dipakai untuk memutuskan peran admin
+  /// **sebelum** layar pertama dipilih.
+  Future<UserProfile?> fetchProfile(String uid) async {
+    final s = await Refs.users.doc(uid).get();
+    return s.exists ? UserProfile.fromMap(s.id, s.data()!) : null;
+  }
+
   /// Dipanggil setelah login/daftar. Tidak menimpa role/points kalau dokumen
   /// sudah ada (field itu hak server).
   Future<void> ensureProfile({

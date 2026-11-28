@@ -27,8 +27,27 @@ class Auth {
       firebaseOn ? (FirebaseAuth.instance.currentUser?.uid ?? '') : '';
 
   /// Admin = role di dokumen `users/{uid}` ATAU email bootstrap di constants.
+  ///
+  /// Nilainya dikunci di [_admin] saat profil selesai dibaca (lihat
+  /// [_afterAuth]) supaya keputusan "masuk sebagai admin atau pelanggan" tidak
+  /// balapan dengan pembacaan dokumen: dulu `app.profile` sering masih null
+  /// waktu Shell dipilih, jadi admin dari Firestore selalu dapat toko.
+  static bool _admin = false;
   static bool get isAdmin =>
-      app.profile?.isAdmin ?? adminEmails.contains(email.toLowerCase());
+      _admin || adminEmails.contains(email.toLowerCase());
+
+  /// Panggil ulang kalau role di dokumen profil baru diubah (mis. lewat
+  /// `tool/make_admin.mjs`) tanpa harus login ulang... tetap perlu refresh app.
+  static Future<void> refreshRole() async {
+    if (!firebaseOn) return;
+    final uid = Auth.uid;
+    if (uid.isEmpty) return;
+    try {
+      _admin = (await _users.fetchProfile(uid))?.isAdmin ?? false;
+    } catch (e) {
+      debugPrint('[auth] baca role gagal: $e');
+    }
+  }
 
   static AppUser _from(User u) {
     final mail = u.email ?? '';
@@ -77,8 +96,10 @@ class Auth {
     } catch (e) {
       debugPrint('[auth] ensureProfile gagal: $e');
     }
+    // Peran dibaca di sini, sebelum layar tujuan dipilih.
+    await refreshRole();
     try {
-      app.attach(u.uid, isAdmin: adminEmails.contains(mail));
+      app.attach(u.uid, isAdmin: isAdmin);
     } catch (e) {
       // Login-nya sendiri sudah berhasil — jangan dilaporkan sebagai "gagal
       // masuk". Kalau sinkronisasi yang bermasalah, banner "data server belum
@@ -367,6 +388,7 @@ class Auth {
   static Future<void> logout() async {
     _autoCred = null;
     _verId = null;
+    _admin = false;
     app.detach();
     app.resetPersonal();
     if (firebaseOn) await FirebaseAuth.instance.signOut();

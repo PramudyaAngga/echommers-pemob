@@ -26,6 +26,27 @@ service cloud.firestore {
       return signedIn() && request.auth.token.get('role', '') == 'admin';
     }
 
+    // Cadangan untuk emulator / admin pertama: role di dokumen profil sendiri.
+    //
+    // Field `role` di users/{uid} server-only (client dilarang menulisnya —
+    // lihat noPrivilegedFields, diuji di verify_rules), jadi membacanya di sini
+    // tidak membuka jalan naik privilege. Tanpa ini, akun yang dijadikan admin
+    // lewat `node tool/make_admin.mjs` bisa memanggil Functions (yang punya
+    // fallback ini) tapi SEMUA bacaannya ditolak rules → panel admin tampil
+    // "Data server belum tersambung".
+    //
+    // WAJIB cek exists() dulu: get() pada dokumen yang belum ada mengembalikan
+    // null dan akses .data bikin rules error (= request ditolak).
+    function profileRole() {
+      return exists(/databases/$(database)/documents/users/$(uid()))
+        ? get(/databases/$(database)/documents/users/$(uid())).data.get('role', 'customer')
+        : 'customer';
+    }
+
+    function isProfileAdmin() {
+      return signedIn() && profileRole() == 'admin';
+    }
+
     // Admin whitelist cadangan (bootstrap): email yang sudah diverifikasi.
     // Dipakai hanya agar admin pertama bisa masuk sebelum claim diset.
     function isBootstrapAdmin() {
@@ -38,7 +59,7 @@ service cloud.firestore {
     }
 
     function admin() {
-      return isAdmin() || isBootstrapAdmin();
+      return isAdmin() || isProfileAdmin() || isBootstrapAdmin();
     }
 
     // Pemilik dokumen chat. WAJIB cek exists() dulu: kalau dokumen chat belum

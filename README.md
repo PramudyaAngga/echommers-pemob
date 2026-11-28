@@ -128,7 +128,13 @@ node tool/verify_functions.mjs
 #    → selesai + poin & escrow) — 19 cek
 node tool/verify_payment.mjs
 
-# 9. jalankan app ke emulator
+# 9. akses panel admin (verifikasi bukti bayar) di emulator:
+#    jadikan akunmu admin, lalu reload app / keluar-masuk lagi
+node tool/make_admin.mjs namamu@email.com
+node tool/make_admin.mjs --daftar          # lihat semua akun emulator
+node tool/make_admin.mjs namamu@email.com --cabut   # balik jadi pelanggan
+
+# 10. jalankan app ke emulator
 flutter run -d chrome --dart-define=USE_EMULATOR=true
 ```
 

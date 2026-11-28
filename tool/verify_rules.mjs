@@ -75,9 +75,19 @@ async function signUp(tag) {
 const alice = await signUp('alice');
 const bob = await signUp('bob');
 
-// Trigger `onUserCreated` sudah membuat dokumen users/{uid} (role customer),
-// jadi tunggu sebentar supaya tidak balapan dengan pemeriksaan di bawah.
-await new Promise((r) => setTimeout(r, 2000));
+// Trigger `onUserCreated` membuat dokumen users/{uid} (role customer). Emulator
+// yang baru dingin butuh beberapa detik untuk memuat Functions, jadi TUNGGU
+// sampai dokumennya benar-benar ada — tidur tetap 2 detik pernah bikin cek
+// profil gagal (403/404) hanya karena balapan.
+async function waitProfile(uid, tries = 25) {
+  for (let i = 0; i < tries; i++) {
+    if ((await req('GET', `users/${uid}`, null, { owner: true })) === 200) return true;
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  return false;
+}
+await waitProfile(alice.localId);
+await waitProfile(bob.localId);
 
 // 1. produk tanpa login
 token = null;
@@ -204,6 +214,20 @@ check(
   await req('PATCH', 'orders/SL-UJI2', {
     fields: fields({ ...orderDoc, id: 'SL-UJI2', userId: bob.localId }),
   }),
+  [403],
+);
+
+// 8. admin lewat role di dokumen profil (jalur `node tool/make_admin.mjs`)
+//    Field role server-only, jadi admin "dipromosikan" dari sini = peran server.
+await req('PATCH', `users/${bob.localId}`, { fields: fields({ role: 'admin' }) }, { owner: true });
+token = bob.idToken;
+check('admin profil: baca order orang lain DIIZINKAN', await req('GET', `orders/${orderId}`), 200);
+check('admin profil: baca DAFTAR semua pesanan DIIZINKAN', await req('GET', 'orders'), 200);
+check('admin profil: baca profil user lain DIIZINKAN', await req('GET', `users/${alice.localId}`), 200);
+await req('PATCH', `users/${bob.localId}`, { fields: fields({ role: 'customer' }) }, { owner: true });
+check(
+  'role dicabut → baca order orang lain DITOLAK lagi',
+  await req('GET', `orders/${orderId}`),
   [403],
 );
 
