@@ -509,55 +509,6 @@ Widget navRow(IconData i, String t, String s, VoidCallback f) => Bouncy(
 void open(BuildContext c, Widget w) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => w));
 
-/// Akun demo yang dibuat `dev.ps1` → `tool/seed_demo_accounts.mjs`.
-///
-/// Dua-duanya ada supaya ganti peran (admin ⇄ pelanggan) buat ngetes nggak
-/// usah ngetik email & sandi tiap kali, dan nggak usah promosi manual.
-const demoAdminEmail = 'admin@demo.test';
-const demoCustomerEmail = 'pelanggan@demo.test';
-const demoPassword = 'rahasia123';
-
-/// Pindah akun demo tanpa ngetik: keluar dari akun sekarang, masuk sebagai
-/// akun demo tujuan, lalu buka layar sesuai perannya (admin → panel admin).
-///
-/// Dipakai tombol di layar login dan tombol "Ganti akun demo" di dalam app.
-Future<void> switchDemoAccount(BuildContext c, {required bool toAdmin}) async {
-  await authRun(c, () async {
-    await Auth.logout();
-    try {
-      await Auth.login(
-        toAdmin ? demoAdminEmail : demoCustomerEmail,
-        demoPassword,
-      );
-    } on AuthException catch (e) {
-      if (!e.message.contains('salah')) rethrow;
-      throw AuthException(
-        'Akun demo belum ada di emulator ini. Jalankan .\\dev.ps1 — dia yang '
-        'bikin $demoAdminEmail & $demoCustomerEmail.',
-      );
-    }
-  });
-}
-
-/// Tombol "Ganti akun demo" buat di dalam app (admin ⇄ pelanggan).
-/// Nggak muncul kalau app-nya di mode cloud — ini alat bantu emulator.
-Widget demoSwitchButton(BuildContext c, {required bool toAdmin}) {
-  if (!Env.useEmulator) return const SizedBox.shrink();
-  return Column(
-    children: [
-      PButton(
-        toAdmin
-            ? 'Ganti ke akun admin (demo)'
-            : 'Ganti ke akun pelanggan (demo)',
-        () => switchDemoAccount(c, toAdmin: toAdmin),
-        icon: Icons.swap_horiz,
-        outline: true,
-      ),
-      const SizedBox(height: 8),
-    ],
-  );
-}
-
 Future<void> doLogout(BuildContext c) async {
   await Auth.logout();
   app.resetPersonal();

@@ -96,7 +96,6 @@ class AdminAccount extends StatelessWidget {
                   style: TextStyle(fontSize: 12),
                 ),
               ),
-              demoSwitchButton(c, toAdmin: false),
               PButton(
                 'Keluar Akun',
                 () => doLogout(c),

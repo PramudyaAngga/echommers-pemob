@@ -114,24 +114,30 @@ Data uji hidup di `.emulator-data/`: akun, pesanan, dan role admin ikut kebawa
 tiap emulator nyala lagi. Tutup jendela "Emulator Firebase" pakai **Ctrl+C**
 biar datanya kesimpan.
 
-### Ganti-ganti akun admin ⇄ pelanggan: cukup klik
+### Bikin akun admin (peran nempel di akun, bukan tombol di app)
 
-`dev.ps1` bikin dua akun demo sekaligus (sandi `rahasia123`):
+Nggak ada tombol "jadi admin" di dalam app — dan memang nggak boleh ada.
+Peran dibaca dari `users/{uid}.role` yang **cuma bisa ditulis server** (rules
+menolak kalau klien coba), jadi pelanggan nggak bisa naik jadi admin sendiri.
 
-| Akun | Peran | Isinya |
-|---|---|---|
-| `admin@demo.test` | admin | panel Admin: verifikasi bukti bayar, ubah status, kelola produk |
-| `pelanggan@demo.test` | pelanggan | toko + 1 pesanan `SL-DEMO1` **Menunggu Verifikasi** yang siap diverifikasi |
+Alurnya:
 
-Cara pindahnya:
+1. **Pelanggan biasa:** daftar di app (tombol Daftar) → login → langsung masuk
+   toko. Selesai, nggak ada lagi yang perlu diatur.
+2. **Akun admin:** pakai email yang ada di `adminEmails` (`lib/core/constants.dart`),
+   **atau** daftar dulu seperti biasa lalu naikkan perannya sekali dari terminal:
 
-1. **Dari layar login** — tombol `Admin demo` / `Pelanggan demo` (sekali klik,
-   nggak usah ngetik).
-2. **Dari dalam app** — Profil (pelanggan) atau tab Akun (admin) punya tombol
-   `Ganti ke akun ... (demo)`.
+   ```powershell
+   node tool/make_admin.mjs emailadminlo@gmail.com
+   node tool/make_admin.mjs --daftar                   # lihat semua akun
+   node tool/make_admin.mjs emailadminlo@gmail.com --cabut   # balik jadi pelanggan
+   ```
 
-Tombol-tombol itu muncul cuma di mode emulator — di build cloud nggak ada, biar
-nggak ada pintu belakang di produksi.
+   Habis itu login pakai akun itu → **langsung panel Admin**, tanpa menu tambahan.
+   (Atau sekali jalan: `.\dev.ps1 -Admin emailadminlo@gmail.com`)
+
+Routing-nya satu tempat: `Auth.isAdmin ? AdminShell() : Shell()` — peran dibaca
+sekali saat login/start, jadi akun admin nggak pernah mampir ke halaman toko.
 
 Langkah manualnya (kalau mau paham bagian dalamnya):
 
@@ -153,29 +159,26 @@ firebase emulators:start --only auth,firestore,functions
 # 4. seed katalog + config + voucher (7 dokumen)
 node tool/seed_emulator.mjs
 
-# 5. akun demo admin & pelanggan (+ pesanan contoh SL-DEMO1) — buat ganti akun
-node tool/seed_demo_accounts.mjs
-
-# 6. uji security rules (25 cek positif & negatif)
+# 5. uji security rules (25 cek positif & negatif)
 node tool/verify_rules.mjs
 
-# 7. cek semua query yang dipakai app (nangkep stream yang ditolak rules)
+# 6. cek semua query yang dipakai app (nangkep stream yang ditolak rules)
 node tool/probe_queries.mjs
 
-# 8. uji transaksi server (placeOrder, voucher, escrow, poin, refund) — 51 cek
+# 7. uji transaksi server (placeOrder, voucher, escrow, poin, refund) — 51 cek
 node tool/verify_functions.mjs
 
-# 9. uji alur bayar penuh (placeOrder → bukti → verifikasi → kirim → terima
+# 8. uji alur bayar penuh (placeOrder → bukti → verifikasi → kirim → terima
 #    → selesai + poin & escrow) — 19 cek
 node tool/verify_payment.mjs
 
-# 10. akses panel admin (verifikasi bukti bayar) di emulator:
-#     jadikan akunmu admin, lalu reload app / keluar-masuk lagi
+# 9. akses panel admin (verifikasi bukti bayar) di emulator:
+#    jadikan akunmu admin, lalu reload app / keluar-masuk lagi
 node tool/make_admin.mjs namamu@email.com
 node tool/make_admin.mjs --daftar          # lihat semua akun emulator
 node tool/make_admin.mjs namamu@email.com --cabut   # balik jadi pelanggan
 
-# 11. jalankan app ke emulator
+# 10. jalankan app ke emulator
 flutter run -d chrome
 ```
 
@@ -267,7 +270,6 @@ notifikasi push FCM, dan deploy Functions ke produksi (masih terkunci billing).
 
 ```bash
 .\dev.ps1                            # emulator + seed + app (satu perintah)
-node tool/seed_demo_accounts.mjs     # akun demo admin & pelanggan (buat ganti akun)
 flutter pub get && flutter analyze   # pasang paket & cek kode
 flutter test                         # 35 widget test
 firebase deploy --only firestore     # rules + indexes
