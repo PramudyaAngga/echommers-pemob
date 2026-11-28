@@ -67,13 +67,20 @@ if ($Reset) {
   Start-Sleep -Seconds 3
 }
 
+$Log = Join-Path $PSScriptRoot 'emulator.log'
+
 if (Test-EmulatorUp) {
   Write-Host "[i] Emulator sudah hidup (auth 9099, firestore 8090, functions 5001)." -ForegroundColor Green
 } else {
   Write-Host "[i] Menyalakan emulator Firebase di jendela terpisah (minimized)..." -ForegroundColor Cyan
+  # Output jendelanya dialihkan ke emulator.log - kalau gagal, errornya kebaca
+  # dari sini, bukan hilang di jendela minimized yang nggak kelihatan.
+  # CATATAN: file .ps1 ini sengaja ASCII-only. Karakter non-ASCII (mis. tanda
+  # hubung panjang) bikin PowerShell 5.1 salah baca karena file tanpa BOM
+  # dibaca pakai codepage ANSI, dan parse-nya gagal dengan pesan membingungkan.
   $cmd = "firebase emulators:start --only auth,firestore,functions --project $ProjectId"
   if (Test-Path $DataDir) { $cmd += " --import='$DataDir'" }
-  $cmd += " --export-on-exit='$DataDir'"
+  $cmd += " --export-on-exit='$DataDir' *> '$Log'"
   Start-Process -FilePath 'powershell' `
     -ArgumentList @('-NoExit', '-Command', $cmd) `
     -WorkingDirectory $PSScriptRoot -WindowStyle Minimized
@@ -82,7 +89,14 @@ if (Test-EmulatorUp) {
 $deadline = (Get-Date).AddSeconds(240)
 while (-not (Test-EmulatorUp)) {
   if ((Get-Date) -gt $deadline) {
-    Write-Host "[x] Emulator tidak siap setelah 4 menit. Buka jendela 'Emulator Firebase' dan lihat errornya." -ForegroundColor Red
+    Write-Host "[x] Emulator tidak siap setelah 4 menit." -ForegroundColor Red
+    if (Test-Path $Log) {
+      Write-Host "    15 baris terakhir dari emulator.log:" -ForegroundColor DarkGray
+      Get-Content $Log -Tail 15 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkGray }
+    } else {
+      Write-Host "    emulator.log belum ada - jendela emulator gagal mulai sama sekali." -ForegroundColor Yellow
+    }
+    Write-Host "    Tips: matikan dulu proses lama di port 9099/8090/5001, lalu jalankan ulang dev.ps1" -ForegroundColor Yellow
     exit 1
   }
   Start-Sleep -Seconds 3

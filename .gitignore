@@ -58,3 +58,4 @@ android/build/
 
 # Data Firebase Emulator (dibuat dev.ps1)
 .emulator-data/
+emulator.log
