@@ -311,6 +311,41 @@ class OrderRepository {
 
     await Refs.orders.doc(id).set(data, SetOptions(merge: true));
   }
+
+  /// Pelanggan unggah bukti bayar: simpan bukti (data URL) lalu minta server
+  /// memindahkan status ke `Menunggu Verifikasi`.
+  ///
+  /// Dua tulis ini di-`await` berurutan supaya kegagalannya kelihatan di UI —
+  /// setter model (`o.status = ...`) menembak tanpa menunggu, jadi error-nya
+  /// hilang diam-diam dan pesanan tetap 'Menunggu Pembayaran'.
+  Future<void> submitProof(String id, String proof) async {
+    if (id.isEmpty) {
+      throw StateError('Pesanan belum tersimpan di server, coba ulangi checkout.');
+    }
+    await Refs.orders.doc(id).set({'payProof': proof}, SetOptions(merge: true));
+    await Fns.setOrderStatus(orderId: id, status: 'Menunggu Verifikasi');
+  }
+
+  /// Pelanggan konfirmasi pesanan diterima: simpan foto bukti terima (data URL)
+  /// lalu status `Diterima` lewat Functions.
+  Future<void> confirmReceived(String id, String proof) async {
+    if (id.isEmpty) {
+      throw StateError('Pesanan belum tersimpan di server.');
+    }
+    await Refs.orders.doc(id).set({'proof': proof}, SetOptions(merge: true));
+    await Fns.setOrderStatus(orderId: id, status: 'Diterima');
+  }
+
+  /// Pelanggan membatalkan pesanan (tombol batal / batas waktu 30 menit).
+  /// Refund escrow dihitung Functions, bukan di sini.
+  Future<void> cancel(String id) async {
+    if (id.isEmpty) return;
+    await Fns.setOrderStatus(
+      orderId: id,
+      status: 'Dibatalkan',
+      note: 'Dibatalkan pelanggan',
+    );
+  }
 }
 
 /// Voucher yang dimiliki user (hasil tukar poin / klaim kode) — ditulis

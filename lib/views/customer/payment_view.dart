@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../controllers/app_controller.dart';
@@ -6,6 +7,7 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/order_model.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/proof_image.dart';
 
 class PaymentPage extends StatefulWidget {
   final Order o;
@@ -17,9 +19,14 @@ class PaymentPage extends StatefulWidget {
 class _PayState extends State<PaymentPage> {
   Order get o => widget.o;
 
-  void expire() {
+  Future<void> expire() async {
     if (o.status != 'Menunggu Pembayaran') return;
-    app.update(() => o.status = 'Dibatalkan');
+    try {
+      await app.cancelOrder(o.id);
+    } catch (_) {
+      // Server menolak/mati: biarkan status apa adanya, user lihat dialog di bawah.
+    }
+    if (!mounted) return;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -39,6 +46,15 @@ class _PayState extends State<PaymentPage> {
   }
 
   Future<void> openWallet() async {
+    if (kIsWeb) {
+      toast(
+        context,
+        'Di browser aplikasi ${o.method} nggak bisa dibuka. Bayar lewat '
+        'transfer/QRIS, lalu unggah buktinya di bawah.',
+        secs: 4,
+      );
+      return;
+    }
     const links = {'GoPay': 'gojek://', 'OVO': 'ovo://', 'DANA': 'dana://'};
     try {
       final ok = await launchUrl(
@@ -56,17 +72,46 @@ class _PayState extends State<PaymentPage> {
   }
 
   /// Pelanggan mengunggah bukti bayar; Admin yang memverifikasi (bukan otomatis).
+  ///
+  /// Bukti disimpan sebagai **data URL** di dokumen pesanan (bukan path file
+  /// lokal — di web `Image.file` tidak ada, dan admin biasanya memverifikasi
+  /// dari perangkat lain), lalu status dipindahkan Functions `setOrderStatus`.
+  /// Semua di-`await`: kalau gagal, user dapat pesan error, bukan dialog
+  /// "terkirim" padahal tidak ada yang tersimpan.
   Future<bool> confirm() async {
-    if (o.status != 'Menunggu Pembayaran') return false;
+    if (o.status != 'Menunggu Pembayaran') {
+      toast(context, 'Status pesanan sudah berubah (${o.status}).', secs: 3);
+      return false;
+    }
     final f = await ImagePicker().pickImage(
       source: ImageSource.gallery,
-      imageQuality: 80,
+      imageQuality: 70,
+      maxWidth: 1280,
     );
-    if (f == null || !mounted || o.status != 'Menunggu Pembayaran') return false;
-    app.update(() {
-      o.payProof = f.path;
-      o.status = 'Menunggu Verifikasi';
-    });
+    if (f == null || !mounted) return false;
+
+    final bytes = await f.readAsBytes();
+    final proof = proofDataUrl(bytes, mime: f.mimeType);
+    if (proof == null) {
+      if (mounted) {
+        toast(
+          context,
+          'Fotonya kebesaran (${(bytes.length / 1024).round()} KB, maks '
+          '${kProofMaxBytes ~/ 1024} KB). Screenshot bukti transfernya aja.',
+          secs: 4,
+        );
+      }
+      return false;
+    }
+
+    try {
+      await app.submitPayProof(o.id, proof);
+    } catch (e) {
+      if (mounted) toast(context, 'Gagal kirim bukti bayar: $e', secs: 4);
+      return false;
+    }
+    if (!mounted) return false;
+
     await showDialog(
       context: context,
       builder: (d) => AlertDialog(
@@ -161,12 +206,23 @@ class _PayState extends State<PaymentPage> {
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               )
-            else
+            else ...[
               PButton(
                 'Buka aplikasi ${o.method}',
                 openWallet,
                 icon: Icons.open_in_new,
               ),
+              if (kIsWeb)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Dari browser, aplikasi ${o.method} nggak bisa dibuka. '
+                    'Transfer ke $adminBank, lalu unggah buktinya di bawah.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                ),
+            ],
             const SizedBox(height: 16),
             PButton(
               'Unggah Bukti Pembayaran',

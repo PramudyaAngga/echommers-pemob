@@ -1,9 +1,9 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../controllers/app_controller.dart';
 import '../../core/theme.dart';
 import '../../models/order_model.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/proof_image.dart';
 
 class AdminPage extends StatelessWidget {
   const AdminPage({super.key});
@@ -128,12 +128,7 @@ class VerifyTile extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 8),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.file(
-                    File(o.payProof!),
-                    height: 180,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
+                  child: proofImage(o.payProof),
                 ),
               ),
             const SizedBox(height: 10),

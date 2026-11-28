@@ -1,11 +1,12 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../controllers/app_controller.dart';
 import '../../core/theme.dart';
 import '../../models/order_model.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/proof_image.dart';
 import 'payment_view.dart';
 
 class OrdersPage extends StatelessWidget {
@@ -35,17 +36,28 @@ class OrderCard extends StatelessWidget {
   final Order o;
   const OrderCard(this.o, {super.key});
 
-  Future<void> receive() async {
-    final f = await ImagePicker()
-        .pickImage(source: ImageSource.camera); // foto penerimaan
+  Future<void> receive(BuildContext c) async {
+    // Kamera tidak ada di web → jatuh ke pemilih berkas.
+    final f = await ImagePicker().pickImage(
+      source: kIsWeb ? ImageSource.gallery : ImageSource.camera,
+      imageQuality: 70,
+      maxWidth: 1280,
+    );
     if (f == null) return;
-    app.update(() {
-      o.proof = f.path;
-      o.status = 'Diterima';
-      final pts = o.total ~/ 10000; // 1 poin / Rp10.000
-      app.points += pts;
-      app.earned += pts;
-    });
+
+    final proof = proofDataUrl(await f.readAsBytes(), mime: f.mimeType);
+    if (!c.mounted) return;
+    if (proof == null) {
+      toast(c, 'Fotonya kebesaran (maks ${kProofMaxBytes ~/ 1024} KB).', secs: 4);
+      return;
+    }
+    try {
+      // Poin & escrow diberi server saat status jadi 'Selesai' — jangan
+      // ditambah lokal, field poin ditolak rules kalau ditulis dari klien.
+      await app.confirmReceived(o.id, proof);
+    } catch (e) {
+      if (c.mounted) toast(c, 'Gagal konfirmasi terima: $e', secs: 4);
+    }
   }
 
   Future<void> complain(BuildContext c) async {
@@ -137,11 +149,7 @@ class OrderCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 8),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  File(o.proof!),
-                  height: 90,
-                  fit: BoxFit.cover,
-                ),
+                child: proofImage(o.proof, height: 90),
               ),
             ),
           if (o.complaint != null)
@@ -220,7 +228,8 @@ class OrderCard extends StatelessWidget {
               ),
             ),
           if (o.status == 'Dikirim')
-            PButton('Terima Pesanan + Foto', receive, icon: Icons.camera_alt),
+            PButton('Terima Pesanan + Foto', () => receive(c),
+                icon: Icons.camera_alt),
           if (rated) ...[
             Row(
               children: [

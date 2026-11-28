@@ -357,6 +357,29 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  /// Pelanggan kirim bukti bayar. Bukti disimpan sebagai data URL supaya bisa
+  /// dibuka admin dari perangkat mana pun (web tidak punya `Image.file`).
+  ///
+  /// Di-`await` dan error-nya dilempar ke view: kalau Functions mati atau
+  /// transisi status ditolak, user harus tahu — dulu pesan "terkirim" muncul
+  /// padahal tidak ada yang tersimpan.
+  Future<void> submitPayProof(String orderId, String proof) async {
+    await _orderRepo.submitProof(orderId, proof);
+    update(() {}); // snapshot Firestore yang menyusul membawa status barunya
+  }
+
+  /// Konfirmasi pesanan diterima (foto bukti + status `Diterima`).
+  Future<void> confirmReceived(String orderId, String proof) async {
+    await _orderRepo.confirmReceived(orderId, proof);
+    update(() {});
+  }
+
+  /// Batalkan pesanan (refund escrow diurus Functions).
+  Future<void> cancelOrder(String orderId) async {
+    await _orderRepo.cancel(orderId);
+    update(() {});
+  }
+
   /// Angka dompet dari ledger server. Kalau ledger kosong (Functions belum
   /// dijalankan / belum ada transaksi), pakai hitungan lokal dari status
   /// pesanan supaya layar tetap masuk akal.

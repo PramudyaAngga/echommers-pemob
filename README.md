@@ -124,7 +124,11 @@ node tool/probe_queries.mjs
 # 7. uji transaksi server (placeOrder, voucher, escrow, poin, refund) — 51 cek
 node tool/verify_functions.mjs
 
-# 8. jalankan app ke emulator
+# 8. uji alur bayar penuh (placeOrder → bukti → verifikasi → kirim → terima
+#    → selesai + poin & escrow) — 19 cek
+node tool/verify_payment.mjs
+
+# 9. jalankan app ke emulator
 flutter run -d chrome --dart-define=USE_EMULATOR=true
 ```
 
