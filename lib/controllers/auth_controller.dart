@@ -123,7 +123,7 @@ class Auth {
     final s = e.toString();
     if (s.toUpperCase().contains('BILLING_NOT_ENABLED')) {
       return 'Auth online belum aktif (project masih kena pembatasan billing). '
-          'Jalankan app dengan --dart-define=USE_EMULATOR=true — lihat README.';
+          'Jalankan .\\dev.ps1 biar app pakai emulator lokal — lihat README.';
     }
     if (s.contains('network-request-failed') || s.contains('SocketException')) {
       return Env.useEmulator
@@ -161,14 +161,13 @@ class Auth {
       };
 
   /// Pesan error yang mentah banget (contoh nyata: cuma "Error"). Penyebab
-  /// tersering di project ini: app jalan tanpa `--dart-define=USE_EMULATOR=true`
-  /// sehingga nembak Firebase cloud yang Auth-nya belum aktif karena billing.
+  /// tersering di project ini: app jalan di mode cloud padahal Auth cloud
+  /// project ini belum aktif karena billing.
   static String _unknown(FirebaseAuthException e) {
     final raw = '${e.message ?? ''} ${e.code}'.trim();
     if (!Env.useEmulator) {
-      return 'Gagal ($raw): app jalan TANPA --dart-define=USE_EMULATOR=true, '
-          'jadi nembak Firebase cloud yang Auth-nya belum aktif (billing). '
-          'Jalankan ulang pakai flag itu — lihat README.';
+      return 'Gagal ($raw): app ini di-set ke mode cloud, sedangkan Auth cloud '
+          'project ini belum aktif (billing). Jalankan .\\dev.ps1 — lihat README.';
     }
     return 'Gagal: $raw';
   }
@@ -178,7 +177,7 @@ class Auth {
   static String _billingHint(FirebaseAuthException e) =>
       (e.message ?? '').toUpperCase().contains('BILLING')
           ? 'Auth online belum aktif: project masih kena pembatasan billing. '
-              'Jalankan app dengan --dart-define=USE_EMULATOR=true — lihat README.'
+              'Jalankan .\\dev.ps1 biar app pakai emulator lokal — lihat README.'
           : _unknown(e);
 
   static Future<void> register(String username, String mail, String pass) async {

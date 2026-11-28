@@ -55,3 +55,6 @@ ui-debug.log
 functions/node_modules/
 functions/lib/
 android/build/
+
+# Data Firebase Emulator (dibuat dev.ps1)
+.emulator-data/

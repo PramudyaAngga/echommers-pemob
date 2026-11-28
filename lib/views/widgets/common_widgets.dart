@@ -277,9 +277,9 @@ void toast(BuildContext c, String m, {int secs = 1}) =>
 
 /// Banner kecil di layar auth: app ini sedang ngomong ke server mana.
 ///
-/// Salah mode (lupa `--dart-define=USE_EMULATOR=true`) adalah penyebab
-/// tersering "daftar/masuk gagal terus" yang kelihatan kayak bug form —
-/// jadi statusnya ditampilkan, bukan disembunyikan.
+/// Kegagalan "daftar/masuk gagal terus" yang kelihatan kayak bug form hampir
+/// selalu gara-gara servernya belum hidup (emulator belum dinyalakan) — jadi
+/// statusnya ditampilkan, bukan disembunyikan.
 Widget authModeNotice() {
   final local = !Auth.firebaseOn;
   final em = Env.useEmulator;
@@ -292,8 +292,8 @@ Widget authModeNotice() {
       : em
           ? 'Terhubung ke ${Auth.modeLabel}.'
           : 'Mode cloud: ${Auth.modeLabel}. Auth cloud project ini belum aktif '
-              '(butuh billing), jadi daftar/masuk bakal gagal — jalankan pakai '
-              '--dart-define=USE_EMULATOR=true (lihat README).';
+              '(butuh billing), jadi daftar/masuk bakal gagal — jalankan '
+              '.\\dev.ps1 biar app nyambung ke emulator lokal (lihat README).';
   return Container(
     margin: const EdgeInsets.fromLTRB(24, 0, 24, 8),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),

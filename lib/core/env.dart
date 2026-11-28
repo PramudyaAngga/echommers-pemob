@@ -1,19 +1,24 @@
 import 'package:flutter/foundation.dart';
 
-/// Konfigurasi runtime yang di-inject lewat `--dart-define`.
-///
-/// Jalan pakai Firebase Emulator (tidak butuh billing / kartu):
-/// ```bash
-/// firebase emulators:start
-/// flutter run -d chrome --dart-define=USE_EMULATOR=true
+/// Konfigurasi runtime. **Default-nya emulator lokal** — nggak butuh billing
+/// atau kartu, dan semua data uji hidup di mesin sendiri:
+/// ```powershell
+/// .\dev.ps1     # nyalain emulator + seed + jalanin app, satu perintah
 /// ```
 ///
-/// Emulator harus sudah hidup sebelum app dijalankan.
+/// Emulator harus hidup sebelum app jalan; `dev.ps1` yang ngurusin itu.
+///
+/// Nembak Firebase cloud cuma kalau diminta eksplisit:
+/// `flutter run -d chrome --dart-define=USE_CLOUD=true`.
 class Env {
   const Env._();
 
-  /// true = semua trafik Auth & Firestore diarahkan ke emulator lokal.
-  static const bool useEmulator = bool.fromEnvironment('USE_EMULATOR');
+  static const bool _forceCloud = bool.fromEnvironment('USE_CLOUD');
+
+  /// true = semua trafik Auth, Firestore & Functions diarahkan ke emulator
+  /// lokal. Ini default-nya; nyalakan mode cloud cuma dengan
+  /// `--dart-define=USE_CLOUD=true`.
+  static const bool useEmulator = !_forceCloud;
 
   /// Override host emulator manual. Kosong = otomatis (lihat [host]).
   static const String _hostOverride =

@@ -68,7 +68,7 @@ view  →  app.cart.add(p) / o.status = 'Dikirim' / app.addresses.add(a)
 nggak ada loop tulis. Lihat `lib/data/sync.dart`.
 
 ```
-lib/core/env.dart                # USE_EMULATOR, host emulator (10.0.2.2 di Android)
+lib/core/env.dart                # default emulator (USE_CLOUD buat cloud), host (10.0.2.2 di Android)
 lib/data/refs.dart               # semua path Firestore di satu tempat
 lib/data/repositories.dart       # katalog, user, alamat, cart, wishlist,
                                  # pesanan, notifikasi, chat, preferensi
@@ -95,10 +95,29 @@ lib/controllers/app_controller.dart  # AppState.attach(uid, isAdmin:) / detach()
 `adminBank` dan `promoCodes` sekarang di-override dari `config/store`, jadi
 ganti rekening/promo cukup di Firestore, tanpa build ulang.
 
-### Jalan pakai emulator (tanpa billing)
+### Jalanin app + backend: satu perintah
 
-Auth di project asli masih kena `BILLING_NOT_ENABLED`, jadi fase 1 diuji lawan
-emulator — Auth + Firestore + rules semuanya jalan lokal.
+```powershell
+.\dev.ps1                        # emulator (nyala sendiri) + seed + flutter run
+.\dev.ps1 -Admin aku@gmail.com   # sekalian naikin akun itu jadi admin
+.\dev.ps1 -NoRun                 # cuma siapin backend-nya
+.\dev.ps1 -Reset                 # mulai dari nol: matiin emulator, nyalain lagi
+```
+
+App-nya **default ke emulator** (`lib/core/env.dart`), jadi nggak ada lagi flag
+`--dart-define=USE_EMULATOR=true` yang gampang lupa: `flutter run -d chrome`
+polos pun sudah nembak emulator. Auth di project cloud masih kena
+`BILLING_NOT_ENABLED`, jadi emulator yang dipakai buat kerja sehari-hari —
+kalau memang mau nembak cloud: `--dart-define=USE_CLOUD=true`.
+
+Data uji hidup di `.emulator-data/`: akun, pesanan, dan role admin ikut kebawa
+tiap emulator nyala lagi. Tutup jendela "Emulator Firebase" pakai **Ctrl+C**
+biar datanya kesimpan.
+
+Langkah manualnya (kalau mau paham bagian dalamnya):
+
+Auth di project asli masih kena `BILLING_NOT_ENABLED`, jadi semuanya diuji lawan
+emulator — Auth + Firestore + Functions + rules jalan lokal.
 
 ```bash
 # 1. Firebase CLI butuh Java 21+. Di mesin ini `java` default masih 17,
@@ -135,7 +154,7 @@ node tool/make_admin.mjs --daftar          # lihat semua akun emulator
 node tool/make_admin.mjs namamu@email.com --cabut   # balik jadi pelanggan
 
 # 10. jalankan app ke emulator
-flutter run -d chrome --dart-define=USE_EMULATOR=true
+flutter run -d chrome
 ```
 
 ### 2 bug rules fase 0 yang ketemu waktu tes fase 1
@@ -204,8 +223,10 @@ buat klien.
 1. **Trigger auth vs seed manual balapan.** `onUserCreated` menulis
    `users/{uid}` (role `customer`). Kalau tes langsung menulis role `admin`
    sesudah signup, tulisan trigger bisa mendarat belakangan dan **menimpa**
-   role — semua aksi admin jadi "Bukan pesanan Anda." Solusi: beri jeda
-   (±2,5 detik) atau tulis ulang role sebelum langkah admin.
+   role — semua aksi admin jadi "Bukan pesanan Anda." Solusi: tunggu dokumen
+   profilnya benar-benar ada (polling, lihat `waitProfile()` di
+   `tool/verify_rules.mjs`), bukan tidur sekian detik — emulator yang baru
+   dingin butuh waktu lebih lama.
 2. **Firestore REST `PATCH` tanpa `updateMask` mengganti seluruh dokumen.**
    Field yang nggak dikirim dianggap **dihapus**, jadi `affectedKeys()` di
    rules ikut memuat field yang hilang dan request ditolak 403 — padahal
@@ -223,9 +244,11 @@ notifikasi push FCM, dan deploy Functions ke produksi (masih terkunci billing).
 ## Perintah
 
 ```bash
-flutter pub get && flutter analyze && flutter run
-firebase deploy --only firestore    # rules + indexes
-firebase emulators:start            # test lokal (UI: http://localhost:4000)
+.\dev.ps1                            # emulator + seed + app (satu perintah)
+flutter pub get && flutter analyze   # pasang paket & cek kode
+flutter test                         # 35 widget test
+firebase deploy --only firestore     # rules + indexes
+firebase emulators:start             # manual (UI emulator: http://localhost:4000)
 ```
 
 ## Catatan build Android (jangan diubah tanpa alasan)
