@@ -13,16 +13,25 @@ import '../auth/login_view.dart';
 import '../customer/shell_view.dart';
 
 // ───────────── WIDGET ANIMASI & TOMBOL ─────────────
-Widget pop(int i, Widget w) => TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 400 + i * 80),
-      curve: Curves.easeOutCubic,
-      builder: (_, v, c) => Opacity(
-        opacity: v,
-        child: Transform.translate(offset: Offset(0, 24 * (1 - v)), child: c),
-      ),
-      child: w,
-    );
+/// Animasi masuk bertahap (stagger) — lihat skill ui-ux-pro-max (motion.csv):
+/// offset vertikal dikit biar kedengeran "fade", bukan geser; durasi & jeda
+/// antar item dijaga pendek biar reveal terakhir nggak terasa lelet.
+/// Kalau sistem minta "reduce motion", kontennya langsung tampil tanpa animasi.
+Widget pop(int i, Widget w) {
+  final reduce = WidgetsBinding
+      .instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+  if (reduce) return w;
+  return TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: Duration(milliseconds: 300 + i * 45),
+    curve: Curves.easeOutCubic,
+    builder: (_, v, c) => Opacity(
+      opacity: v,
+      child: Transform.translate(offset: Offset(0, 14 * (1 - v)), child: c),
+    ),
+    child: w,
+  );
+}
 
 /// Tombol kecil/ikon dengan efek menciut saat ditekan
 class Bouncy extends StatefulWidget {
@@ -44,10 +53,19 @@ class _BouncyState extends State<Bouncy> {
           setState(() => down = false);
           widget.onTap();
         },
-        child: AnimatedScale(
-          scale: down ? .85 : 1,
-          duration: const Duration(milliseconds: 120),
-          child: widget.child,
+        // GestureDetector nggak punya peran di screen reader — tanpa ini
+        // TalkBack/VoiceOver cuma baca teksnya, bukan "tombol".
+        child: Semantics(
+          button: true,
+          // Di web cursor jadi tangan biar kelihatan bisa diklik.
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: AnimatedScale(
+              scale: down ? .85 : 1,
+              duration: const Duration(milliseconds: 120),
+              child: widget.child,
+            ),
+          ),
         ),
       );
 }
@@ -102,77 +120,86 @@ class _PState extends State<PButton> {
   @override
   Widget build(BuildContext c) {
     final o = widget.outline, fg = o ? pink : Colors.white;
-    return GestureDetector(
-      onTapDown: (_) => setState(() => down = true),
-      onTapCancel: () => setState(() => down = false),
-      onTapUp: (_) {
-        setState(() => down = false);
-        _go();
-      },
-      child: AnimatedScale(
-        scale: down ? .94 : 1,
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          height: 52,
-          decoration: BoxDecoration(
-            gradient: o
-                ? null
-                : LinearGradient(
-                    colors: done ? [Colors.green, Colors.green.shade300] : [pink, pink2],
-                  ),
-            color: o ? Colors.white : null,
-            border: o ? Border.all(color: done ? Colors.green : pink, width: 1.5) : null,
-            borderRadius: BorderRadius.circular(done ? 26 : 16),
-            boxShadow: down || o
-                ? []
-                : [
-                    BoxShadow(
-                      color: pink.withValues(alpha: .35),
-                      blurRadius: 14,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-          ),
-          child: Center(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
-              child: busy
-                  ? SizedBox(
-                      key: const ValueKey('b'),
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: fg),
-                    )
-                  : done
-                      ? Icon(
-                          Icons.check_circle,
-                          key: const ValueKey('d'),
-                          color: o ? Colors.green : Colors.white,
-                        )
-                      : FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            key: const ValueKey('n'),
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (widget.icon != null) ...[
-                                Icon(widget.icon, color: fg, size: 20),
-                                const SizedBox(width: 8),
-                              ],
-                              Text(
-                                widget.label,
-                                style: TextStyle(
-                                  color: fg,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                ),
-                              ),
-                            ],
-                          ),
+    // Cursor tangan di web + peran tombol buat screen reader; dua-duanya
+    // nempel di wrapper paling luar biar seluruh isi tombol kena.
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: Semantics(
+        button: true,
+        enabled: !busy,
+        child: GestureDetector(
+          onTapDown: (_) => setState(() => down = true),
+          onTapCancel: () => setState(() => down = false),
+          onTapUp: (_) {
+            setState(() => down = false);
+            _go();
+          },
+          child: AnimatedScale(
+            scale: down ? .94 : 1,
+            duration: const Duration(milliseconds: 120),
+            curve: Curves.easeOut,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              height: 52,
+              decoration: BoxDecoration(
+                gradient: o
+                    ? null
+                    : LinearGradient(
+                        colors: done ? [Colors.green, Colors.green.shade300] : [pink, pink2],
+                      ),
+                color: o ? Colors.white : null,
+                border: o ? Border.all(color: done ? Colors.green : pink, width: 1.5) : null,
+                borderRadius: BorderRadius.circular(done ? 26 : 16),
+                boxShadow: down || o
+                    ? []
+                    : [
+                        BoxShadow(
+                          color: pink.withValues(alpha: .35),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
                         ),
+                      ],
+              ),
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
+                  child: busy
+                      ? SizedBox(
+                          key: const ValueKey('b'),
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.5, color: fg),
+                        )
+                      : done
+                          ? Icon(
+                              Icons.check_circle,
+                              key: const ValueKey('d'),
+                              color: o ? Colors.green : Colors.white,
+                            )
+                          : FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                key: const ValueKey('n'),
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (widget.icon != null) ...[
+                                    Icon(widget.icon, color: fg, size: 20),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  Text(
+                                    widget.label,
+                                    style: TextStyle(
+                                      color: fg,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                ),
+              ),
             ),
           ),
         ),
@@ -280,7 +307,7 @@ void toast(BuildContext c, String m, {int secs = 1}) =>
 /// Kegagalan "daftar/masuk gagal terus" yang kelihatan kayak bug form hampir
 /// selalu gara-gara servernya belum hidup (emulator belum dinyalakan) — jadi
 /// statusnya ditampilkan, bukan disembunyikan.
-Widget authModeNotice() {
+Widget authModeNotice({EdgeInsets? margin}) {
   final local = !Auth.firebaseOn;
   final em = Env.useEmulator;
   final color = local
@@ -295,7 +322,7 @@ Widget authModeNotice() {
               '(butuh billing), jadi daftar/masuk bakal gagal — jalankan '
               '.\\dev.ps1 biar app nyambung ke emulator lokal (lihat README).';
   return Container(
-    margin: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+    margin: margin ?? const EdgeInsets.fromLTRB(24, 0, 24, 8),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     decoration: BoxDecoration(
       color: color.withValues(alpha: .10),

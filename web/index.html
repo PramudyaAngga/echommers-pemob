@@ -18,19 +18,49 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Swanvacation — belanja sandal Crocs & Jibbitz, bayar manual, poin & voucher.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="sandalbarunofb">
+  <meta name="apple-mobile-web-app-title" content="Swanvacation">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>sandalbarunofb</title>
+  <title>Swanvacation — Sandal Crocs &amp; Jibbitz</title>
   <link rel="manifest" href="manifest.json">
+
+  <!--
+    SDK Firebase menyuntik paragraf merah "Running in emulator mode..." ke
+    bawah halaman kalau jalan di emulator. Isinya tetap ditampilkan (memang
+    peringatan penting), cuma dirapikan jadi pill kecil biar nggak nabrak
+    tampilan aplikasi. SDK-nya nulis style langsung ke elemennya (inline), jadi
+    override-nya wajib pakai !important.
+  -->
+  <style>
+    .firebase-emulator-warning {
+      position: fixed !important;
+      left: 50% !important;
+      right: auto !important;
+      bottom: 12px !important;
+      width: auto !important;
+      margin: 0 !important;
+      transform: translateX(-50%) !important;
+      padding: 4px 14px !important;
+      border: 1px solid rgba(219, 39, 119, .35) !important;
+      background: #ffffff !important;
+      color: rgba(31, 27, 46, .72) !important;
+      border-radius: 999px !important;
+      font: 600 11px/1.4 system-ui, -apple-system, sans-serif !important;
+      box-shadow: 0 4px 14px rgba(31, 27, 46, .12) !important;
+      text-align: center !important;
+      z-index: 2147483647 !important;
+      pointer-events: none !important;
+      white-space: nowrap !important;
+    }
+  </style>
 </head>
 <body>
   <!--
