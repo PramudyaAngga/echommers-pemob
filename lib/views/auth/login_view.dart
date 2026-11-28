@@ -148,12 +148,43 @@ class _LoginState extends State<Login> {
                     icon: Icons.login,
                   ),
                   if (Env.useEmulator) ...[
-                    const SizedBox(height: 10),
-                    PButton(
-                      'Bikin akun uji & masuk (emulator)',
-                      () => _quickTest(c),
-                      icon: Icons.science_outlined,
-                      outline: true,
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: PButton(
+                            'Admin demo',
+                            () => switchDemoAccount(c, toAdmin: true),
+                            icon: Icons.admin_panel_settings_outlined,
+                            outline: true,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: PButton(
+                            'Pelanggan demo',
+                            () => switchDemoAccount(c, toAdmin: false),
+                            icon: Icons.shopping_bag_outlined,
+                            outline: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Akun demo dari dev.ps1 ($demoAdminEmail / '
+                      '$demoCustomerEmail) — bebas ganti akun kapan aja, '
+                      'nggak usah ngetik.',
+                      style: const TextStyle(fontSize: 11, color: Colors.black54),
+                    ),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => _quickTest(c),
+                        child: const Text(
+                          'Bikin akun uji baru',
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 16),

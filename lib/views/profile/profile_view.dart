@@ -417,6 +417,7 @@ class _ProfState extends State<ProfilePage> {
               ),
             ),
             const SizedBox(height: 16),
+            demoSwitchButton(c, toAdmin: true),
             PButton(
               'Keluar Akun',
               () => doLogout(c),

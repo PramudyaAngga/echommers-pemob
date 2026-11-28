@@ -93,6 +93,10 @@ while (-not (Test-EmulatorUp)) {
 Write-Host "[i] Seed katalog & config..." -ForegroundColor Cyan
 node tool/seed_emulator.mjs
 
+# --- 3b. Akun demo (admin + pelanggan) biar ganti akun tinggal klik -----------
+Write-Host "[i] Siapkan akun demo (admin@demo.test / pelanggan@demo.test)..." -ForegroundColor Cyan
+node tool/seed_demo_accounts.mjs
+
 # --- 4. Opsional: naikkan akun jadi admin ------------------------------------
 if ($Admin -ne '') {
   Write-Host "[i] Naikkan $Admin jadi admin..." -ForegroundColor Cyan

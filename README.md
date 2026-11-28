@@ -114,6 +114,25 @@ Data uji hidup di `.emulator-data/`: akun, pesanan, dan role admin ikut kebawa
 tiap emulator nyala lagi. Tutup jendela "Emulator Firebase" pakai **Ctrl+C**
 biar datanya kesimpan.
 
+### Ganti-ganti akun admin ⇄ pelanggan: cukup klik
+
+`dev.ps1` bikin dua akun demo sekaligus (sandi `rahasia123`):
+
+| Akun | Peran | Isinya |
+|---|---|---|
+| `admin@demo.test` | admin | panel Admin: verifikasi bukti bayar, ubah status, kelola produk |
+| `pelanggan@demo.test` | pelanggan | toko + 1 pesanan `SL-DEMO1` **Menunggu Verifikasi** yang siap diverifikasi |
+
+Cara pindahnya:
+
+1. **Dari layar login** — tombol `Admin demo` / `Pelanggan demo` (sekali klik,
+   nggak usah ngetik).
+2. **Dari dalam app** — Profil (pelanggan) atau tab Akun (admin) punya tombol
+   `Ganti ke akun ... (demo)`.
+
+Tombol-tombol itu muncul cuma di mode emulator — di build cloud nggak ada, biar
+nggak ada pintu belakang di produksi.
+
 Langkah manualnya (kalau mau paham bagian dalamnya):
 
 Auth di project asli masih kena `BILLING_NOT_ENABLED`, jadi semuanya diuji lawan
@@ -134,26 +153,29 @@ firebase emulators:start --only auth,firestore,functions
 # 4. seed katalog + config + voucher (7 dokumen)
 node tool/seed_emulator.mjs
 
-# 5. uji security rules (21 cek positif & negatif)
+# 5. akun demo admin & pelanggan (+ pesanan contoh SL-DEMO1) — buat ganti akun
+node tool/seed_demo_accounts.mjs
+
+# 6. uji security rules (25 cek positif & negatif)
 node tool/verify_rules.mjs
 
-# 6. cek semua query yang dipakai app (nangkep stream yang ditolak rules)
+# 7. cek semua query yang dipakai app (nangkep stream yang ditolak rules)
 node tool/probe_queries.mjs
 
-# 7. uji transaksi server (placeOrder, voucher, escrow, poin, refund) — 51 cek
+# 8. uji transaksi server (placeOrder, voucher, escrow, poin, refund) — 51 cek
 node tool/verify_functions.mjs
 
-# 8. uji alur bayar penuh (placeOrder → bukti → verifikasi → kirim → terima
+# 9. uji alur bayar penuh (placeOrder → bukti → verifikasi → kirim → terima
 #    → selesai + poin & escrow) — 19 cek
 node tool/verify_payment.mjs
 
-# 9. akses panel admin (verifikasi bukti bayar) di emulator:
-#    jadikan akunmu admin, lalu reload app / keluar-masuk lagi
+# 10. akses panel admin (verifikasi bukti bayar) di emulator:
+#     jadikan akunmu admin, lalu reload app / keluar-masuk lagi
 node tool/make_admin.mjs namamu@email.com
 node tool/make_admin.mjs --daftar          # lihat semua akun emulator
 node tool/make_admin.mjs namamu@email.com --cabut   # balik jadi pelanggan
 
-# 10. jalankan app ke emulator
+# 11. jalankan app ke emulator
 flutter run -d chrome
 ```
 
@@ -245,6 +267,7 @@ notifikasi push FCM, dan deploy Functions ke produksi (masih terkunci billing).
 
 ```bash
 .\dev.ps1                            # emulator + seed + app (satu perintah)
+node tool/seed_demo_accounts.mjs     # akun demo admin & pelanggan (buat ganti akun)
 flutter pub get && flutter analyze   # pasang paket & cek kode
 flutter test                         # 35 widget test
 firebase deploy --only firestore     # rules + indexes
