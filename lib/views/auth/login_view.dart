@@ -278,8 +278,10 @@ class _LoginState extends State<Login> {
         const SizedBox(height: 16),
         Row(
           children: [
-            Flexible(child: _label('Kata Sandi')),
-            const Spacer(),
+            // Expanded, bukan Flexible: label ambil SISA ruang persis sampai
+            // tepi kanan field, jadi "Lupa sandi?" selalu mentok kanan dan
+            // barisnya nggak pernah overflow di layar sempit.
+            Expanded(child: _label('Kata Sandi')),
             Bouncy(
               onTap: forgot,
               child: const Padding(
