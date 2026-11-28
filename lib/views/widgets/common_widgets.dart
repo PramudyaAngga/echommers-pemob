@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/app_controller.dart';
 import '../../controllers/auth_controller.dart';
 import '../../core/constants.dart';
+import '../../core/env.dart';
 import '../../core/theme.dart';
 import '../../models/product_model.dart';
 import '../../models/user_model.dart';
@@ -273,6 +274,45 @@ void toast(BuildContext c, String m, {int secs = 1}) =>
     ScaffoldMessenger.of(c).showSnackBar(
       SnackBar(content: Text(m), duration: Duration(seconds: secs)),
     );
+
+/// Banner kecil di layar auth: app ini sedang ngomong ke server mana.
+///
+/// Salah mode (lupa `--dart-define=USE_EMULATOR=true`) adalah penyebab
+/// tersering "daftar/masuk gagal terus" yang kelihatan kayak bug form —
+/// jadi statusnya ditampilkan, bukan disembunyikan.
+Widget authModeNotice() {
+  final local = !Auth.firebaseOn;
+  final em = Env.useEmulator;
+  final color = local
+      ? Colors.red.shade700
+      : (em ? Colors.orange.shade900 : Colors.blueGrey.shade700);
+  final text = local
+      ? 'Mode lokal: server tidak tersambung, akun cuma hidup di memori '
+          '(hilang kalau halaman di-refresh).'
+      : em
+          ? 'Terhubung ke ${Auth.modeLabel}.'
+          : 'Mode cloud: ${Auth.modeLabel}. Auth cloud project ini belum aktif '
+              '(butuh billing), jadi daftar/masuk bakal gagal — jalankan pakai '
+              '--dart-define=USE_EMULATOR=true (lihat README).';
+  return Container(
+    margin: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .10),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: color.withValues(alpha: .35)),
+    ),
+    child: Row(
+      children: [
+        Icon(local ? Icons.cloud_off : Icons.cloud_done, size: 18, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(text, style: TextStyle(fontSize: 12, color: color)),
+        ),
+      ],
+    ),
+  );
+}
 
 Widget pill(
   String t, {

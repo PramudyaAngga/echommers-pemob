@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sandalbarunofb/controllers/auth_controller.dart';
 import 'package:sandalbarunofb/models/user_model.dart';
 import 'package:sandalbarunofb/views/auth/login_view.dart';
+import 'package:sandalbarunofb/views/auth/register_view.dart';
 
 /// Regresi buat masalah "login gagal terus tapi nggak tahu kenapa":
 /// layar login harus jujur soal mode koneksi, dan pesan errornya harus
@@ -49,6 +50,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('Isi email dan kata sandi.'), findsOneWidget);
+  });
+
+  testWidgets('layar daftar juga nampilin mode koneksi', (tester) async {
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: Register()));
+    await tester.pumpAndSettle();
+
+    // Halaman daftar itu tempat user paling sering bingung — harus jelas juga.
+    expect(find.textContaining('Mode lokal'), findsOneWidget);
+    expect(find.text('Username'), findsOneWidget);
+    expect(find.text('Daftar'), findsOneWidget);
   });
 
   group('validasi di controller', () {

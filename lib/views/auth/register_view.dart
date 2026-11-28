@@ -40,6 +40,7 @@ class _RegisterState extends State<Register> {
               'Buat akun baru, yuk!',
               'Daftar gratis & dapatkan voucher member baru.',
             ),
+            authModeNotice(),
             Padding(
               padding: const EdgeInsets.all(24),
               child: Column(

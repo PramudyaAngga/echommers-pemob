@@ -136,8 +136,21 @@ class Auth {
         'operation-not-allowed' ||
         'internal-error' =>
           _billingHint(e),
-        _ => 'Gagal: ${e.message ?? e.code}',
+        _ => _unknown(e),
       };
+
+  /// Pesan error yang mentah banget (contoh nyata: cuma "Error"). Penyebab
+  /// tersering di project ini: app jalan tanpa `--dart-define=USE_EMULATOR=true`
+  /// sehingga nembak Firebase cloud yang Auth-nya belum aktif karena billing.
+  static String _unknown(FirebaseAuthException e) {
+    final raw = '${e.message ?? ''} ${e.code}'.trim();
+    if (!Env.useEmulator) {
+      return 'Gagal ($raw): app jalan TANPA --dart-define=USE_EMULATOR=true, '
+          'jadi nembak Firebase cloud yang Auth-nya belum aktif (billing). '
+          'Jalankan ulang pakai flag itu — lihat README.';
+    }
+    return 'Gagal: $raw';
+  }
 
   /// Kalau project asli masih kena BILLING_NOT_ENABLED, semua panggilan auth
   /// gagal dengan pesan mentah yang bikin bingung — terjemahkan.
@@ -145,7 +158,7 @@ class Auth {
       (e.message ?? '').toUpperCase().contains('BILLING')
           ? 'Auth online belum aktif: project masih kena pembatasan billing. '
               'Jalankan app dengan --dart-define=USE_EMULATOR=true — lihat README.'
-          : 'Gagal: ${e.message ?? e.code}';
+          : _unknown(e);
 
   static Future<void> register(String username, String mail, String pass) async {
     username = username.trim();

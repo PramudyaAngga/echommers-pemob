@@ -89,38 +89,6 @@ class _LoginState extends State<Login> {
     });
   }
 
-  /// Info ke mana app ini bicara. Salah mode (misal lupa
-  /// `--dart-define=USE_EMULATOR=true`) itu penyebab nomor satu "login gagal
-  /// terus" — jadi ditampilkan, bukan disembunyikan.
-  Widget _modeNotice() {
-    final local = !Auth.firebaseOn;
-    final color = local
-        ? Colors.red.shade700
-        : (Env.useEmulator ? Colors.orange.shade900 : Colors.blueGrey.shade700);
-    final text = local
-        ? 'Mode lokal: server tidak tersambung, akun cuma hidup di memori '
-            '(hilang begitu halaman di-refresh).'
-        : 'Terhubung ke ${Auth.modeLabel}.';
-    return Container(
-      margin: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .10),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: .35)),
-      ),
-      child: Row(
-        children: [
-          Icon(local ? Icons.cloud_off : Icons.cloud_done, size: 18, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(text, style: TextStyle(fontSize: 12, color: color)),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext c) => Scaffold(
         body: ListView(
@@ -129,7 +97,7 @@ class _LoginState extends State<Login> {
               'Halo! Yuk masuk & lanjut belanja',
               'Sandal Crocs favoritmu menunggu: Clog, Slide, Jibbitz & lainnya.',
             ),
-            _modeNotice(),
+            authModeNotice(),
             Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
