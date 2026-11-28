@@ -33,32 +33,14 @@
   <link rel="manifest" href="manifest.json">
 
   <!--
-    SDK Firebase menyuntik paragraf merah "Running in emulator mode..." ke
-    bawah halaman kalau jalan di emulator. Isinya tetap ditampilkan (memang
-    peringatan penting), cuma dirapikan jadi pill kecil biar nggak nabrak
-    tampilan aplikasi. SDK-nya nulis style langsung ke elemennya (inline), jadi
-    override-nya wajib pakai !important.
+    SDK Firebase menyuntik paragraf "Running in emulator mode..." ke bawah
+    halaman waktu jalan di emulator. Di sini sengaja DITAMBIKAN (display:none):
+    status koneksi server tetap kelihatan lewat banner app sendiri di bagian
+    bawah layar login, jadi teks ganda dari SDK nggak perlu nongol.
   -->
   <style>
     .firebase-emulator-warning {
-      position: fixed !important;
-      left: 50% !important;
-      right: auto !important;
-      bottom: 12px !important;
-      width: auto !important;
-      margin: 0 !important;
-      transform: translateX(-50%) !important;
-      padding: 4px 14px !important;
-      border: 1px solid rgba(219, 39, 119, .35) !important;
-      background: #ffffff !important;
-      color: rgba(31, 27, 46, .72) !important;
-      border-radius: 999px !important;
-      font: 600 11px/1.4 system-ui, -apple-system, sans-serif !important;
-      box-shadow: 0 4px 14px rgba(31, 27, 46, .12) !important;
-      text-align: center !important;
-      z-index: 2147483647 !important;
-      pointer-events: none !important;
-      white-space: nowrap !important;
+      display: none !important;
     }
   </style>
 </head>
