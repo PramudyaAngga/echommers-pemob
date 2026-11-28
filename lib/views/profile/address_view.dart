@@ -159,15 +159,12 @@ class AddressPage extends StatelessWidget {
         body: ListenableBuilder(
           listenable: app,
           builder: (_, _) => app.addresses.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Text(
-                      'Belum ada alamat.\nKetuk "Tambah Alamat" untuk menambah alamat pengiriman.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.black54),
-                    ),
-                  ),
+              ? emptyState(
+                  icon: Icons.location_on_outlined,
+                  title: 'Belum ada alamat',
+                  subtitle:
+                      'Ketuk tombol "Tambah Alamat" di pojok kanan bawah '
+                      'buat nambah alamat pengirimanmu.',
                 )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),

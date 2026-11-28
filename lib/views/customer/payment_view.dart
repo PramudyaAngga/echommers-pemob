@@ -133,7 +133,7 @@ class _PayState extends State<PaymentPage> {
 
   @override
   Widget build(BuildContext c) => Scaffold(
-        appBar: AppBar(title: Text('Bayar via ${o.method}')),
+        appBar: subBar('Bayar via ${o.method}'),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [

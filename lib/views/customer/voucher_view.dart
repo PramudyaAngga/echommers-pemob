@@ -149,12 +149,12 @@ class VoucherPage extends StatelessWidget {
                 ),
               head('Voucher Saya'),
               if (app.myVouchers.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 14),
-                  child: Text(
-                    'Belum ada voucher. Tukar poinmu di atas.',
-                    style: TextStyle(color: Colors.black54),
-                  ),
+                emptyState(
+                  icon: Icons.local_offer_outlined,
+                  title: 'Belum ada voucher',
+                  subtitle:
+                      'Tukar poinmu jadi voucher diskon lewat bagian di atas. '
+                      'Voucher yang sudah ditukar akan muncul di sini.',
                 ),
               for (final e in app.myVouchers.entries)
                 _code(c, e.key, e.value),

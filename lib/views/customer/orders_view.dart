@@ -22,7 +22,18 @@ class OrdersPage extends StatelessWidget {
         body: ListenableBuilder(
           listenable: app,
           builder: (_, _) => app.orders.isEmpty
-              ? const Center(child: Text('Belum ada pesanan'))
+              ? emptyState(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Belum ada pesanan',
+                  subtitle:
+                      'Pesanan yang kamu buat akan muncul di sini, lengkap '
+                      'dengan status pembayaran dan pengirimannya.',
+                  cta: 'Mulai belanja',
+                  onCta: () {
+                    Navigator.pop(c);
+                    tab.value = 0;
+                  },
+                )
               : ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: app.orders.length,

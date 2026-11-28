@@ -92,35 +92,29 @@ class _CartState extends State<CartPage> {
                 ],
               ),
               actions: [
-                Bouncy(
-                  onTap: () => app.update(() {
-                    app.cart.clear();
-                    off.clear();
-                  }),
-                  child: const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Icon(Icons.delete_outline),
+                // Tombol hapus nggak ada gunanya kalau keranjang kosong.
+                if (g.isNotEmpty)
+                  Bouncy(
+                    onTap: () => app.update(() {
+                      app.cart.clear();
+                      off.clear();
+                    }),
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(Icons.delete_outline),
+                    ),
                   ),
-                ),
               ],
             ),
             body: g.isEmpty
-                ? const Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.shopping_bag_outlined,
-                          size: 48,
-                          color: Colors.black26,
-                        ),
-                        SizedBox(height: 10),
-                        Text(
-                          'Keranjang belanja masih kosong',
-                          style: TextStyle(color: Colors.black54),
-                        ),
-                      ],
-                    ),
+                ? emptyState(
+                    icon: Icons.shopping_bag_outlined,
+                    title: 'Keranjang belanja masih kosong',
+                    subtitle:
+                        'Yuk pilih sandal favoritmu dulu — item yang dipilih '
+                        'akan muncul di sini sebelum checkout.',
+                    cta: 'Mulai belanja',
+                    onCta: () => tab.value = 0,
                   )
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

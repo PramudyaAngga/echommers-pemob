@@ -21,7 +21,121 @@ class _HomeState extends State<Home> {
       Product('1', 'Cloud Marshmallow Slide', '🩴', 350000, 4.9);
 
   String g = 'Wanita';
+  String sort = 'populer';
   Set<String> get fav => app.wishlist;
+
+  /// Tombol filter dulu cuma hiasan (nggak ada onTap-nya) — sekarang buka
+  /// sheet urutkan yang beneran ngaruh ke urutan grid.
+  Future<void> _sortSheet(BuildContext c) async {
+    const opts = [
+      ('populer', 'Paling populer', Icons.trending_up),
+      ('murah', 'Harga termurah', Icons.arrow_downward),
+      ('mahal', 'Harga termahal', Icons.arrow_upward),
+      ('rating', 'Rating tertinggi', Icons.star_outline),
+    ];
+    final pick = await showModalBottomSheet<String>(
+      context: c,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (b) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 20, 20, 4),
+              child: Text(
+                'Urutkan produk',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: ink,
+                ),
+              ),
+            ),
+            for (final o in opts)
+              ListTile(
+                leading: Icon(
+                  o.$3,
+                  size: 20,
+                  color: sort == o.$1 ? pink : Colors.black45,
+                ),
+                title: Text(
+                  o.$2,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: sort == o.$1
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
+                ),
+                trailing: sort == o.$1
+                    ? const Icon(Icons.check, color: pink, size: 18)
+                    : null,
+                onTap: () => Navigator.pop(b, o.$1),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (pick != null && mounted) setState(() => sort = pick);
+  }
+
+  /// "Lihat Semua" di Kategori Populer dulu cuma teks mati; sekarang buka
+  /// sheet berisi daftar kategori lengkap.
+  Future<void> _allCategories(BuildContext c) async {
+    const cats = [
+      'Platform Slides',
+      'Clogs',
+      'Chunky Mules',
+      'Gladiators',
+      'Slides',
+      'Jibbitz & Charms',
+    ];
+    await showModalBottomSheet(
+      context: c,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (b) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Semua kategori',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: ink,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final k in cats)
+                    pill(
+                      k,
+                      ic: Icons.category_outlined,
+                      onTap: () {
+                        Navigator.pop(b);
+                        toast(c, k);
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> scan() async {
     final f = await ImagePicker().pickImage(source: ImageSource.camera);
@@ -354,14 +468,17 @@ class _HomeState extends State<Home> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: const BoxDecoration(
-                      color: lav,
-                      shape: BoxShape.circle,
+                  Bouncy(
+                    onTap: () => _sortSheet(c),
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: const BoxDecoration(
+                        color: lav,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.tune, color: Colors.black54),
                     ),
-                    child: const Icon(Icons.tune, color: Colors.black54),
                   ),
                 ],
               ),
@@ -492,57 +609,67 @@ class _HomeState extends State<Home> {
                   ],
                 ),
               ),
-              head('Kategori Populer', 'Lihat Semua'),
+              head(
+                'Kategori Populer',
+                action: 'Lihat Semua',
+                onAction: () => _allCategories(c),
+              ),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  // Expanded per item: jarak antar kategori dibagi rata, nggak
+                  // lagi nempel ke tepi kanan kayak spaceBetween.
                   for (final e in {
                     'Platform Slides': '1',
                     'Clogs': '2',
                     'Chunky Mules': '3',
                     'Gladiators': '5',
                   }.entries)
-                    Column(
-                      children: [
-                        Bouncy(
-                          onTap: () => toast(c, e.key),
-                          child: Container(
-                            padding: const EdgeInsets.all(2.5),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: pink.withValues(alpha: .25),
-                                width: 1.5,
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Bouncy(
+                            onTap: () => toast(c, e.key),
+                            child: Container(
+                              padding: const EdgeInsets.all(2.5),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: pink.withValues(alpha: .25),
+                                  width: 1.5,
+                                ),
                               ),
-                            ),
-                            child: ClipOval(
-                              child: SizedBox(
-                                width: 64,
-                                height: 64,
-                                child: ph(
-                                  products.firstWhere(
-                                    (p) => p.id == e.value,
-                                    orElse: () => products.isNotEmpty
-                                        ? products.first
-                                        : _fallbackProduct,
+                              child: ClipOval(
+                                child: SizedBox(
+                                  width: 64,
+                                  height: 64,
+                                  child: ph(
+                                    products.firstWhere(
+                                      (p) => p.id == e.value,
+                                      orElse: () => products.isNotEmpty
+                                          ? products.first
+                                          : _fallbackProduct,
+                                    ),
+                                    h: 64,
+                                    w: 64,
+                                    r: 0,
                                   ),
-                                  h: 64,
-                                  w: 64,
-                                  r: 0,
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          e.key,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                          const SizedBox(height: 6),
+                          Text(
+                            e.key,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                 ],
               ),
@@ -582,29 +709,19 @@ class _HomeState extends State<Home> {
                 listenable: app,
                 builder: (_, _) {
                   final list = List<Product>.from(products);
+                  // Urutan dari sheet filter di tombol tune.
+                  switch (sort) {
+                    case 'murah':
+                      list.sort((a, b) => a.price.compareTo(b.price));
+                    case 'mahal':
+                      list.sort((a, b) => b.price.compareTo(a.price));
+                    case 'rating':
+                      list.sort((a, b) => b.rating.compareTo(a.rating));
+                  }
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Pilihan Terlaris',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            'Menampilkan ${list.length} produk',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.black54,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
+                      head('Pilihan Terlaris', note: '${list.length} produk'),
                       GridView.builder(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),

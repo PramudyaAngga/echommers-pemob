@@ -92,11 +92,12 @@ class AdminProducts extends StatelessWidget {
                   ),
                 ),
               if (products.isEmpty)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Text('Belum ada produk.'),
-                  ),
+                emptyState(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'Belum ada produk',
+                  subtitle:
+                      'Ketuk tombol "Tambah Produk" di pojok kanan bawah '
+                      'buat masukin produk pertama toko.',
                 ),
             ],
           ),

@@ -399,7 +399,13 @@ Widget sbtn(String t, VoidCallback f, {bool dark = false}) => Bouncy(
       ),
     );
 
-Widget head(String t, [String? a]) => Padding(
+/// Judul bagian: teks kiri + aksi/note di kanan. Kalau [onAction] diisi,
+/// aksinya jadi beneran bisa diklik (Bouncy) — selama ini "Lihat Semua" cuma
+/// teks mati. [note] buat keterangan netral (mis. jumlah produk).
+/// Catatan: Dart nggak mengizinkan optional positional + named bersamaan,
+/// makanya semua di sini pakai named.
+Widget head(String t, {String? action, VoidCallback? onAction, String? note}) =>
+    Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -412,16 +418,102 @@ Widget head(String t, [String? a]) => Padding(
               color: ink,
             ),
           ),
-          if (a != null)
+          if (note != null)
             Text(
-              a,
-              style: const TextStyle(
+              note,
+              style: TextStyle(
                 fontSize: 12,
-                color: pink,
-                fontWeight: FontWeight.w700,
+                color: ink.withValues(alpha: .5),
+                fontWeight: FontWeight.w500,
               ),
             ),
+          if (action != null)
+            onAction == null
+                ? Text(
+                    action,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: pink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : Bouncy(
+                    onTap: onAction,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        action,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: pink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
         ],
+      ),
+    );
+
+/// Empty state konsisten: ikon dalam lingkaran lembut, judul, penjelasan,
+/// dan (opsional) tombol aksi. Halaman kosong jangan pernah jadi jalan buntu —
+/// selalu kasih tahu user apa langkah berikutnya.
+Widget emptyState({
+  IconData icon = Icons.inbox_outlined,
+  required String title,
+  String? subtitle,
+  String? cta,
+  VoidCallback? onCta,
+}) =>
+    Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 88,
+              height: 88,
+              decoration: const BoxDecoration(
+                color: soft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 40, color: pink),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: ink,
+              ),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: ink.withValues(alpha: .55),
+                ),
+              ),
+            ],
+            if (cta != null && onCta != null) ...[
+              const SizedBox(height: 24),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: PButton(cta, onCta, icon: Icons.shopping_bag_outlined),
+              ),
+            ],
+          ],
+        ),
       ),
     );
 
@@ -556,6 +648,9 @@ Widget authField(
   bool hide = true,
   VoidCallback? toggle,
   TextInputType? kb,
+  TextInputAction? action,
+  String? autofill,
+  ValueChanged<String>? onSubmitted,
 }) =>
     Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -565,20 +660,51 @@ Widget authField(
         keyboardType: kb,
         autocorrect: !pw,
         enableSuggestions: !pw,
+        textInputAction: action,
+        autofillHints: autofill == null ? null : [autofill],
+        onSubmitted: onSubmitted,
+        cursorColor: pink,
+        // Seragam sama field di layar login (tebal, radius 16, garis tipis).
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
         decoration: InputDecoration(
           hintText: hint,
-          prefixIcon: Icon(i),
+          hintStyle: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: ink.withValues(alpha: .32),
+          ),
+          prefixIcon: Icon(i, size: 20),
           suffixIcon: pw
               ? IconButton(
                   onPressed: toggle,
-                  icon: Icon(hide ? Icons.visibility : Icons.visibility_off),
+                  tooltip: hide
+                      ? 'Tampilkan kata sandi'
+                      : 'Sembunyikan kata sandi',
+                  icon: Icon(
+                    hide ? Icons.visibility : Icons.visibility_off,
+                    size: 20,
+                  ),
                 )
               : null,
           filled: true,
           fillColor: lav,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 18),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
+            borderSide: BorderSide(color: ink.withValues(alpha: .08)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: ink.withValues(alpha: .08)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: pink, width: 1.4),
           ),
         ),
       ),

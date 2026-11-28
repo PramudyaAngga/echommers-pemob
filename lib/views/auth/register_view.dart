@@ -51,7 +51,14 @@ class _RegisterState extends State<Register> {
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  authField(usn, 'mis. hana', Icons.person_outline),
+                  authField(
+                    usn,
+                    'mis. hana',
+                    Icons.person_outline,
+                    action: TextInputAction.next,
+                    autofill: AutofillHints.username,
+                    onSubmitted: (_) => FocusScope.of(c).nextFocus(),
+                  ),
                   const Text('Email', style: TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
                   authField(
@@ -59,6 +66,9 @@ class _RegisterState extends State<Register> {
                     'nama@email.com',
                     Icons.mail_outline,
                     kb: TextInputType.emailAddress,
+                    action: TextInputAction.next,
+                    autofill: AutofillHints.email,
+                    onSubmitted: (_) => FocusScope.of(c).nextFocus(),
                   ),
                   const Text(
                     'Kata Sandi',
@@ -72,6 +82,9 @@ class _RegisterState extends State<Register> {
                     pw: true,
                     hide: hide,
                     toggle: () => setState(() => hide = !hide),
+                    action: TextInputAction.next,
+                    autofill: AutofillHints.newPassword,
+                    onSubmitted: (_) => FocusScope.of(c).nextFocus(),
                   ),
                   const Text(
                     'Ulangi Kata Sandi',
@@ -85,7 +98,11 @@ class _RegisterState extends State<Register> {
                     pw: true,
                     hide: hide,
                     toggle: () => setState(() => hide = !hide),
+                    action: TextInputAction.done,
+                    autofill: AutofillHints.newPassword,
+                    onSubmitted: (_) => submit(c),
                   ),
+                  const SizedBox(height: 8),
                   PButton('Daftar', () => submit(c), icon: Icons.person_add),
                   const SizedBox(height: 16),
                   const Center(

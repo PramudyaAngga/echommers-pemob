@@ -7,6 +7,17 @@ import '../widgets/proof_image.dart';
 
 class AdminPage extends StatelessWidget {
   const AdminPage({super.key});
+
+  /// Nggak ada satu pun pesanan yang lagi di tahap admin → tampilkan empty
+  /// state, bukan layar cuma berisi kartu saldo yang menggantung.
+  bool get _nonePending => !app.orders.any(
+        (o) =>
+            o.status == 'Menunggu Verifikasi' ||
+            o.status == 'Dikemas' ||
+            o.status == 'Diterima' ||
+            o.status == 'Komplain',
+      );
+
   @override
   Widget build(BuildContext c) => Scaffold(
         appBar: AppBar(
@@ -97,6 +108,14 @@ class AdminPage extends StatelessWidget {
                     ],
                   ),
                 ),
+            if (_nonePending)
+              emptyState(
+                icon: Icons.payments_outlined,
+                title: 'Belum ada pembayaran masuk',
+                subtitle:
+                    'Pesanan yang menunggu verifikasi, dikemas, atau siap '
+                    'dicairkan akan muncul di sini.',
+              ),
             ],
           ),
         ),
