@@ -4,6 +4,7 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../profile/account_view.dart';
 import '../widgets/common_widgets.dart';
+import 'admin_voucher_view.dart';
 
 class AdminAccount extends StatelessWidget {
   const AdminAccount({super.key});
@@ -80,6 +81,12 @@ class AdminAccount extends StatelessWidget {
               box(
                 child: Column(
                   children: [
+                    navRow(
+                      Icons.confirmation_number_outlined,
+                      'Kelola Voucher',
+                      'Buat, ubah, dan nonaktifkan kode promo',
+                      () => open(c, const AdminVouchers()),
+                    ),
                     navRow(
                       Icons.manage_accounts_outlined,
                       'Pengaturan Akun',

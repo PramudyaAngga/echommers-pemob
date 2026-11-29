@@ -20,11 +20,14 @@ import 'functions.dart';
 // ───────────────────────────── katalog ─────────────────────────────
 
 class CatalogRepository {
+  /// Semua produk — termasuk yang disembunyikan (`active: false`).
+  ///
+  /// Dulu method ini ikut memfilter `active`, sehingga admin tidak pernah
+  /// melihat produk yang disembunyikan dan tidak bisa menampilkan ulang.
+  /// Filter untuk pelanggan dilakukan di [AppState].
   Stream<List<Product>> watchProducts() => Refs.products.snapshots().map(
         (s) => [
-          for (final d in s.docs)
-            if (Product.fromMap(d.id, d.data()).active)
-              Product.fromMap(d.id, d.data()),
+          for (final d in s.docs) Product.fromMap(d.id, d.data()),
         ]..sort((a, b) => a.id.compareTo(b.id)),
       );
 
@@ -35,13 +38,35 @@ class CatalogRepository {
   Stream<Map<String, int>> watchVouchers() => Refs.vouchers.snapshots().map(
         (s) => {
           for (final d in s.docs)
-            if (((d.data()['active'] as bool?) ?? true))
+            // Field-nya `isActive` (ditulis seed & layar admin). Versi lama
+            // membaca `active` yang tidak pernah ada → voucher nonaktif
+            // tetap tampil ke pelanggan.
+            if (((d.data()['isActive'] as bool?) ?? true))
               d.id: (d.data()['value'] as num?)?.toInt() ?? 0,
         },
       );
 
+  /// Definisi voucher katalog — dipakai layar "Kelola Voucher" admin.
+  Stream<List<VoucherEntry>> watchVoucherCatalog() =>
+      Refs.vouchers.snapshots().map(
+        (s) => [
+          for (final d in s.docs) VoucherEntry(d.id, d.data()),
+        ]..sort((a, b) => a.code.compareTo(b.code)),
+      );
+
+  Future<void> upsertVoucher(String code, Map<String, dynamic> data) =>
+      Refs.vouchers.doc(code).set(data, SetOptions(merge: true));
+
+  Future<void> deleteVoucher(String code) =>
+      Refs.vouchers.doc(code).delete();
+
   Future<void> createProduct(Product p) =>
       Refs.products.doc(p.id).set(p.toMap());
+
+  /// Simpan perubahan produk (tombol edit admin). `merge` supaya field yang
+  /// tidak ikut diedit (mis. field khusus Functions) tidak hilang.
+  Future<void> updateProduct(Product p) =>
+      Refs.products.doc(p.id).set(p.toMap(), SetOptions(merge: true));
 
   Future<void> deleteProduct(String id) => Refs.products.doc(id).delete();
 
@@ -53,6 +78,30 @@ class CatalogRepository {
     }
     await batch.commit();
   }
+}
+
+/// Entri voucher katalog (`vouchers/{code}`) untuk layar admin.
+class VoucherEntry {
+  final String code;
+  final int value;
+  final int minSpend;
+  final int perUserLimit;
+  final bool isActive;
+
+  VoucherEntry(this.code, Map<String, dynamic> m)
+      : value = (m['value'] as num?)?.toInt() ?? 0,
+        minSpend = (m['minSpend'] as num?)?.toInt() ?? 0,
+        perUserLimit = (m['perUserLimit'] as num?)?.toInt() ?? 1,
+        isActive = (m['isActive'] as bool?) ?? true;
+
+  Map<String, dynamic> toMap() => {
+        'code': code,
+        'type': 'fixed',
+        'value': value,
+        'minSpend': minSpend,
+        'perUserLimit': perUserLimit,
+        'isActive': isActive,
+      };
 }
 
 // ───────────────────────────── profil user ─────────────────────────────
@@ -475,6 +524,56 @@ class ChatRepository {
       SetOptions(merge: true),
     );
   }
+
+  // ── sisi admin ──
+
+  /// Semua ruang chat (inbox admin), terbaru dulu.
+  ///
+  /// Rules: `chats` boleh dibaca admin — jadi panel admin melihat ruang
+  /// milik semua pelanggan.
+  Stream<List<ChatRoomDoc>> watchAllRooms() => Refs.chats
+      .orderBy('updatedAt', descending: true)
+      .snapshots()
+      .map((s) => [for (final d in s.docs) ChatRoomDoc(d.id, d.data())]);
+
+  /// Pesan dalam satu ruang, dipakai layar balas admin.
+  Stream<List<Msg>> watchRoomById(String chatId) => Refs.chats
+      .doc(chatId)
+      .collection('messages')
+      .orderBy('createdAt')
+      .snapshots()
+      .map((s) => [for (final d in s.docs) Msg.fromMap(d.data())]);
+
+  /// Balasan admin. `Msg(text, false)` → field `from: 'support'`, jadi
+  /// pelanggan melihatnya sebagai lawan bicara; `senderId` = uid admin
+  /// (rules mewajibkan `senderId == uid` pengirim).
+  Future<void> sendAsAdmin(String chatId, String text) async {
+    final uid = Refs.uid!;
+    final m = Msg(text, false);
+    await Refs.chats.doc(chatId).collection('messages').add(m.toMap(uid));
+    await Refs.chats.doc(chatId).set(
+      {
+        'lastMessage': text,
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      },
+      SetOptions(merge: true),
+    );
+  }
+}
+
+/// Ruang chat `chats/{uid}_{room}` untuk inbox admin.
+class ChatRoomDoc {
+  final String id;
+  final String userId;
+  final String room;
+  final String lastMessage;
+  final String updatedAt;
+
+  ChatRoomDoc(this.id, Map<String, dynamic> m)
+      : userId = (m['userId'] ?? '') as String,
+        room = (m['room'] ?? '') as String,
+        lastMessage = (m['lastMessage'] ?? '') as String,
+        updatedAt = (m['updatedAt'] ?? '') as String;
 }
 
 // ───────────────────────────── preferensi ─────────────────────────────

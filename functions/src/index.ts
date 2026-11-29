@@ -475,38 +475,68 @@ export const placeOrder = onCall(
       // ── voucher (klaim pribadi atau kode promo katalog) ──
       let discount = 0;
       let claimRef: DocumentReference | null = null;
+      let claimUses = 0; // pemakaian akun ini untuk kode tersebut
+      let claimLimit = 1; // perUserLimit dari katalog (default 1)
 
       if (voucherCode) {
         const code = String(voucherCode).toUpperCase();
         const ownRef = userRef.collection('vouchers').doc(code);
-        const ownSnap = await tx.get(ownRef);
+        const catRef = db.collection('vouchers').doc(code);
+        const [ownSnap, catSnap] = await Promise.all([
+          tx.get(ownRef),
+          tx.get(catRef),
+        ]);
+        const cat = catSnap.exists ? catSnap.data()! : null;
+
+        // Kode katalog harus masih berlaku — termasuk untuk akun yang sudah
+        // pernah klaim. Dulu cek `isActive` hanya di cabang "belum klaim",
+        // jadi menonaktifkan voucher tidak menghentikan akun lama.
+        if (cat && cat.isActive !== true) {
+          throw new HttpsError(
+            'failed-precondition',
+            `Voucher ${code} sudah tidak berlaku.`,
+          );
+        }
+
+        // Batas pemakaian per akun (field `perUserLimit` dulu hanya ditulis
+        // saat seed dan tidak pernah dibaca). Kode hasil tukar poin
+        // (POIN######) tidak ada di katalog → dianggap 1 kali seperti lama.
+        claimLimit = Math.max(1, Number(cat?.perUserLimit ?? 1));
 
         if (ownSnap.exists) {
           const c = ownSnap.data()!;
-          if (c.status !== 'aktif') {
-            throw new HttpsError('failed-precondition', `Voucher ${code} sudah dipakai.`);
-          }
-          if (subtotal < Number(c.minSpend ?? 0)) {
+          // Dokumen lama belum punya useCount: status 'terpakai' = 1 kali.
+          claimUses = Number(c.useCount ?? (c.status === 'terpakai' ? 1 : 0));
+          if (c.status !== 'aktif' || claimUses >= claimLimit) {
             throw new HttpsError(
               'failed-precondition',
-              `Minimal belanja Rp${Number(c.minSpend).toLocaleString('id-ID')} untuk ${code}.`,
+              `Voucher ${code} sudah dipakai (batas ${claimLimit}x per akun).`,
             );
           }
-          discount = Math.min(Number(c.value ?? 0), subtotal);
-          claimRef = ownRef;
+          // Dokumen klaim lama hanya menyimpan hasil diskon, bukan definisi
+          // voucher → jatuhkan ke katalog untuk minSpend & nilai.
+          const minSpend = Number(c.minSpend ?? cat?.minSpend ?? 0);
+          if (subtotal < minSpend) {
+            throw new HttpsError(
+              'failed-precondition',
+              `Minimal belanja Rp${minSpend.toLocaleString('id-ID')} untuk ${code}.`,
+            );
+          }
+          discount = Math.min(Number(cat?.value ?? c.value ?? 0), subtotal);
         } else {
-          const catRef = db.collection('vouchers').doc(code);
-          const catSnap = await tx.get(catRef);
-          const v = catSnap.data();
-          if (!catSnap.exists || v?.isActive !== true) {
+          if (!cat) {
             throw new HttpsError('not-found', `Voucher ${code} tidak dikenal.`);
           }
-          if (subtotal < Number(v.minSpend ?? 0)) {
-            throw new HttpsError('failed-precondition', `Belanja belum mencapai minimum ${code}.`);
+          const minSpend = Number(cat.minSpend ?? 0);
+          if (subtotal < minSpend) {
+            throw new HttpsError(
+              'failed-precondition',
+              `Belanja belum mencapai minimum ${code}.`,
+            );
           }
-          discount = Math.min(Number(v.value ?? 0), subtotal);
-          claimRef = ownRef;
+          discount = Math.min(Number(cat.value ?? 0), subtotal);
         }
+        claimRef = ownRef;
       }
 
       const shipping = subtotal >= freeShippingMin ? 0 : flatShipping;
@@ -551,9 +581,20 @@ export const placeOrder = onCall(
       });
 
       if (claimRef) {
+        const usedNow = claimUses + 1;
         tx.set(
           claimRef,
-          { code: String(voucherCode).toUpperCase(), value: discount, status: 'terpakai', orderId, usedAt: FieldValue.serverTimestamp() },
+          {
+            code: String(voucherCode).toUpperCase(),
+            value: discount,
+            // Kalau batas kredit tercapai, 'terpakai' mengunci pemakaian
+            // berikutnya; kalau masih ada sisa (perUserLimit > 1), tetap
+            // 'aktif' dan dihitung lewat useCount.
+            status: usedNow >= claimLimit ? 'terpakai' : 'aktif',
+            useCount: usedNow,
+            orderId,
+            usedAt: FieldValue.serverTimestamp(),
+          },
           { merge: true },
         );
       }

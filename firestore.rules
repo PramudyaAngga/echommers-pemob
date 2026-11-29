@@ -265,7 +265,10 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if isChatOwner(chatId) || admin();
-        allow create: if isChatOwner(chatId)
+        // Balasan admin: admin boleh MENULIS di ruang chat siapa pun
+        // (inbox "Chat" di panel admin). senderId tetap harus uid pengirim
+        // sendiri, dan teks dibatasi seperti milik pelanggan.
+        allow create: if (isChatOwner(chatId) || admin())
           && request.resource.data.senderId == uid()
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0

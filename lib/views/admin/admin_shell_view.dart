@@ -3,6 +3,7 @@ import '../../controllers/auth_controller.dart';
 import '../../core/theme.dart';
 import '../widgets/common_widgets.dart';
 import 'admin_account_view.dart';
+import 'admin_chat_view.dart';
 import 'admin_payment_view.dart';
 import 'admin_products_view.dart';
 
@@ -39,7 +40,12 @@ class _AdminShellState extends State<AdminShell> {
     return Scaffold(
       body: IndexedStack(
         index: i,
-        children: const [AdminPage(), AdminProducts(), AdminAccount()],
+        children: const [
+          AdminPage(),
+          AdminProducts(),
+          AdminChat(),
+          AdminAccount(),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,
@@ -57,6 +63,11 @@ class _AdminShellState extends State<AdminShell> {
             icon: Icon(Icons.inventory_2_outlined),
             selectedIcon: Icon(Icons.inventory_2, color: pink),
             label: 'Produk',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.chat_bubble_outline),
+            selectedIcon: Icon(Icons.chat_bubble, color: pink),
+            label: 'Chat',
           ),
           NavigationDestination(
             icon: Icon(Icons.admin_panel_settings_outlined),

@@ -138,11 +138,12 @@ async function queryLedger(uid) {
 async function seed() {
   await fsSet('products/1', {
     name: 'Cloud Marshmallow Slide', emoji: '🩴', price: 100000, rating: 4.9,
-    stock: 10, active: true, isActive: true, desc: 'uji',
+    stock: 10, active: true, isActive: true, desc: 'uji', category: 'Wanita',
   });
   await fsSet('products/2', {
     name: 'Pastel Blossom Clogs', emoji: '👡', price: 50000, rating: 4.9,
     stock: 2, active: true, isActive: true, desc: 'uji stok',
+    category: 'Wanita',
   });
   await fsSet('config/store', {
     storeName: 'Swanvacation', adminBank: 'BCA 123 a.n. Uji',
@@ -364,6 +365,23 @@ const run = async () => {
   ok('ada notifikasi perubahan status', mine.some((n) => (n.title ?? '').includes('Dikirim')));
 
   console.log(`\n=== ${pass} cek lolos, ${failures.length} gagal ===`);
+
+  // PATCH Firestore MENGGANTI seluruh dokumen, jadi seed() di atas menulis
+  // ulang produk 1 & 2 (harga uji 100000/50000, stok 10/2). Kembalikan ke
+  // nilai katalog asli supaya app yang memakai emulator yang sama tidak
+  // menampilkan harga/stok bekas tes.
+  await fsSet('products/1', {
+    name: 'Cloud Marshmallow Slide', emoji: '🩴', price: 350000, rating: 4.9,
+    stock: 50, active: true, isActive: true, desc: 'Bantalan ekstra empuk',
+    category: 'Wanita',
+  });
+  await fsSet('products/2', {
+    name: 'Pastel Blossom Clogs', emoji: '👡', price: 280000, rating: 4.9,
+    stock: 40, active: true, isActive: true, desc: 'Termasuk 3 free charms',
+    category: 'Wanita',
+  });
+  console.log('katalog produk 1 & 2 dikembalikan ke nilai seed');
+
   if (failures.length) {
     console.log(failures.map((f) => `  - ${f}`).join('\n'));
     process.exit(1);

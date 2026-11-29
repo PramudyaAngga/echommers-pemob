@@ -248,6 +248,11 @@ async function main() {
       (val(adminView.doc, 'proof')?.stringValue ?? '').startsWith('data:image/png'),
   );
 
+  // Artefak tes: produk uji ini dibuat di awal lewat PATCH (yang sifatnya
+  // replace) — hapus supaya tidak tampil sebagai produk duplikat di katalog.
+  await fetch(`${DB}/products/bayar-1`, { method: 'DELETE', headers: OWNER });
+  console.log('\nproduk uji "bayar-1" dibersihkan');
+
   console.log(`\nHASIL: ${pass}/${pass + failures.length} cek lolos`);
   if (failures.length) {
     console.log('GAGAL:');

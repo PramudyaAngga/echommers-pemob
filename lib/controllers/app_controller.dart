@@ -93,8 +93,13 @@ class AppState extends ChangeNotifier {
     _wireHooks();
 
     _listen(_catalog.watchProducts(), (list) {
+      // Repo mengirim SEMUA produk. Pelanggan hanya boleh melihat yang
+      // aktif; admin melihat semuanya supaya produk yang disembunyikan
+      // bisa ditampilkan kembali lewat layar edit.
+      final visible =
+          _isAdmin ? list : [for (final p in list) if (p.active) p];
       products = RemoteList<Product>(
-        initial: list,
+        initial: visible,
         onInsert: (p, _) => _catalog.createProduct(p),
         onRemove: (p) => _catalog.deleteProduct(p.id),
       );
@@ -341,6 +346,12 @@ class AppState extends ChangeNotifier {
     });
     return code;
   }
+
+  /// Simpan hasil edit produk dari panel admin.
+  ///
+  /// Edit tidak lewat `onInsert` (itu untuk produk BARU), jadi tulisannya
+  /// eksplisit ke repository; daftar lokal ikut diperbarui lewat stream.
+  Future<void> saveProduct(Product p) => _catalog.updateProduct(p);
 
   /// Checkout: dokumen pesanan dibuat Functions `placeOrder` (harga, diskon,
   /// ongkir, total, stok, escrow dihitung server), lalu cache lokal dirapikan.

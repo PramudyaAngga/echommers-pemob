@@ -69,8 +69,34 @@ class AdminProducts extends StatelessWidget {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
+                            if (!p.active) ...[
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.orange.withValues(alpha: .15),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: const Text(
+                                  'Disembunyikan dari toko',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.orange,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
+                      ),
+                      IconButton(
+                        tooltip: 'Edit produk',
+                        icon: const Icon(Icons.edit_outlined, color: pink),
+                        onPressed: () => _edit(c, p),
                       ),
                       IconButton(
                         icon: const Icon(
@@ -118,6 +144,101 @@ class AdminProducts extends StatelessWidget {
           ),
         ),
       );
+
+  /// Edit produk yang sudah ada (nama, harga, stok, tampil/sembunyi).
+  ///
+  /// Sebelumnya admin cuma bisa Tambah & Hapus — ubah harga/stok harus lewat
+  /// console. Tulisannya eksplisit ke repository; `products[i] = ...` tidak
+  /// memicu `onInsert` (itu untuk produk baru), jadi tidak dobel create.
+  Future<void> _edit(BuildContext c, Product p) async {
+    final name = TextEditingController(text: p.name);
+    final price = TextEditingController(text: '${p.price}');
+    final stock = TextEditingController(text: '${p.stock}');
+    var active = p.active;
+
+    final ok = await showDialog<bool>(
+      context: c,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          title: const Text('Edit Produk'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              field(name, hint: 'Nama produk'),
+              const SizedBox(height: 10),
+              field(price, hint: 'Harga', kb: TextInputType.number),
+              const SizedBox(height: 10),
+              field(stock, hint: 'Stok', kb: TextInputType.number),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Expanded(child: Text('Tampil di toko')),
+                  Switch(
+                    value: active,
+                    activeThumbColor: pink,
+                    onChanged: (v) => setD(() => active = v),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Batal'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final nName = name.text.trim();
+    final nPrice = int.tryParse(price.text.replaceAll(RegExp(r'\D'), '')) ?? -1;
+    final nStock = int.tryParse(stock.text.replaceAll(RegExp(r'\D'), '')) ?? -1;
+    name.dispose();
+    price.dispose();
+    stock.dispose();
+
+    if (ok != true || !c.mounted) return;
+    if (nName.isEmpty) {
+      toast(c, 'Nama produk wajib diisi');
+      return;
+    }
+    if (nPrice < 0) {
+      toast(c, 'Harga wajib diisi');
+      return;
+    }
+    if (nStock < 0) {
+      toast(c, 'Stok wajib diisi (0 kalau habis)');
+      return;
+    }
+
+    final np = Product(
+      p.id,
+      nName,
+      p.emoji,
+      nPrice,
+      p.rating,
+      stock: nStock,
+      desc: p.desc,
+      category: p.category,
+      active: active,
+    );
+    app.update(() {
+      final i = products.indexWhere((x) => x.id == p.id);
+      if (i >= 0) products[i] = np;
+    });
+    try {
+      await app.saveProduct(np);
+      if (c.mounted) toast(c, 'Produk "${np.name}" diperbarui');
+    } catch (e) {
+      if (c.mounted) toast(c, 'Gagal menyimpan: $e', secs: 3);
+    }
+  }
 }
 
 class AddProduct extends StatefulWidget {
