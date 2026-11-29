@@ -12,6 +12,7 @@ import 'account_view.dart';
 import 'address_view.dart';
 import 'help_view.dart';
 import 'payment_methods_view.dart';
+import 'points_view.dart';
 import 'settings_view.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -366,6 +367,13 @@ class _ProfState extends State<ProfilePage> {
                       'Metode Pembayaran',
                       'Metode utama: ${app.payPref}',
                       () => go(const PaymentMethodsPage()),
+                    ),
+                    const Divider(height: 1),
+                    menu(
+                      Icons.stars_outlined,
+                      'Riwayat Poin',
+                      '${app.points} poin sekarang • pernah kumpulkan ${app.earned}',
+                      () => go(const PointsPage()),
                     ),
                     const Divider(height: 1),
                     menu(

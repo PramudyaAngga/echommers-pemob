@@ -190,19 +190,6 @@ service cloud.firestore {
               || admin());
         allow write: if false; // hanya Functions
       }
-
-      // Komplain/review terkait order
-      match /complaints/{complaintId} {
-        allow read: if signedIn()
-          && (get(/databases/$(database)/documents/orders/$(orderId)).data.userId == uid()
-              || admin());
-        allow create: if signedIn()
-          && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == uid()
-          && request.resource.data.keys().hasAll(['reason', 'createdAt'])
-          && request.resource.data.reason is string
-          && request.resource.data.reason.size() >= 5;
-        allow update, delete: if admin();
-      }
     }
 
     // ---------- Reviews ----------
@@ -298,12 +285,6 @@ service cloud.firestore {
     // App wajib login untuk checkout, jadi tidak ada kebutuhan baca anonim.
     match /config/{docId} {
       allow read: if signedIn();
-      allow write: if admin();
-    }
-
-    // ---------- Shipping rates ----------
-    match /shippingRates/{rateId} {
-      allow read: if true;
       allow write: if admin();
     }
 

@@ -174,6 +174,45 @@ class UserRepository {
       'createdAt': DateTime.now().toUtc().toIso8601String(),
     });
   }
+
+  /// Riwayat poin (`users/{uid}/pointsTx`).
+  ///
+  /// Hanya Functions yang menulis koleksi ini (rules: `write: if false`),
+  /// jadi layar ini murni baca — tidak ada jalan memanipulasi saldo lewat
+  /// klien. Diurutkan terbaru dulu.
+  Stream<List<PointTx>> watchPointsTx() {
+    final col = Refs.userSub('pointsTx');
+    if (col == null) return const Stream.empty();
+    return col.orderBy('at', descending: true).snapshots().map(
+          (s) => [for (final d in s.docs) PointTx.fromMap(d.data())],
+        );
+  }
+}
+
+/// Satu mutasi poin. `delta` bertanda: positif = dapat, negatif = tukar.
+class PointTx {
+  final String type; // 'earn' | 'redeem'
+  final int delta;
+  final int? balanceAfter;
+  final String? orderId;
+  final String? code;
+  final String at; // ISO-8601
+
+  PointTx.fromMap(Map<String, dynamic> m)
+      : type = (m['type'] ?? 'earn') as String,
+        delta = (m['delta'] as num?)?.toInt() ?? 0,
+        balanceAfter = (m['balanceAfter'] as num?)?.toInt(),
+        orderId = m['orderId'] as String?,
+        code = m['code'] as String?,
+        at = _iso(m['at']);
+
+  /// Functions menulis `at` sebagai serverTimestamp (Timestamp), kadang
+  /// sudah berupa string ISO — keduanya diterima.
+  static String _iso(Object? v) {
+    if (v is Timestamp) return v.toDate().toIso8601String();
+    if (v is String) return v;
+    return '';
+  }
 }
 
 // ───────────────────────────── alamat ─────────────────────────────
