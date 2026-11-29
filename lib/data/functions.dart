@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_functions/cloud_functions.dart';
 
 import '../core/env.dart';
@@ -44,10 +46,21 @@ class Fns {
   ) async {
     wireEmulatorIfNeeded();
     try {
+      // Batas 25 detik: kalau server (Functions emulator / cloud) nggak
+      // merespons, jangan biarkan user nunggu tanpa kabar. Pesan errornya
+      // juga harus jujur — order bisa saja sudah tercatat di server, jadi
+      // user disuruh cek dulu sebelum mengulang (mencegah pesanan dobel).
       final res = await instance
           .httpsCallable(name)
-          .call<Map<String, dynamic>>(data);
+          .call<Map<String, dynamic>>(data)
+          .timeout(const Duration(seconds: 25));
       return res.data;
+    } on TimeoutException {
+      throw FnsError(
+        'Server lambat merespons (lebih dari 25 detik). Cek tab Pesanan '
+        'dulu sebelum mengulang — pesanan bisa jadi sudah tercatat.',
+        'deadline-exceeded',
+      );
     } on FirebaseFunctionsException catch (e) {
       throw FnsError(e.message ?? 'Fungsi $name gagal (${e.code}).', e.code);
     }

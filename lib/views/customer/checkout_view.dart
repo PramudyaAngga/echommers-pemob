@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/app_controller.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../data/functions.dart';
 import '../../models/address_model.dart';
 import '../../models/order_model.dart';
 import '../../models/product_model.dart';
@@ -45,13 +46,25 @@ class _CoState extends State<Checkout> {
       address: addr,
     );
 
-    // Dihitung & dibuat server (Functions `placeOrder`): harga, diskon,
+    // Dihitung & dibuat server Functions `placeOrder`: harga, diskon,
     // ongkir, total, stok, dan escrow. Kalau server menolak, tampilkan
     // alasannya dan jangan pindah halaman.
     try {
       await app.checkout(o);
+    } on FnsError catch (e) {
+      if (!mounted) return false;
+      // Timeout beda penanganannya: server nggak bilang "tidak", cuma belum
+      // jawab — jadi jangan bilang "ditolak", suruh cek dulu biar nggak
+      // checkout dobel.
+      if (e.code == 'deadline-exceeded') {
+        toast(context, e.message, secs: 6);
+      } else {
+        toast(context, 'Checkout ditolak server: ${e.message}', secs: 5);
+      }
+      return false;
     } catch (e) {
-      toast(context, 'Checkout ditolak server: $e', secs: 4);
+      if (!mounted) return false;
+      toast(context, 'Checkout gagal: $e', secs: 5);
       return false;
     }
     if (!mounted) return false;
