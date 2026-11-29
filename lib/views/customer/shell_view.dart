@@ -22,6 +22,7 @@ class Shell extends StatelessWidget {
           ),
           bottomNavigationBar: NavigationBar(
             backgroundColor: Colors.white,
+            elevation: 1,
             indicatorColor: soft,
             selectedIndex: tab.value,
             onDestinationSelected: (v) => tab.value = v,

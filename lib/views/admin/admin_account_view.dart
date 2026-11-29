@@ -24,7 +24,7 @@ class AdminAccount extends StatelessWidget {
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(colors: [pink, pink2]),
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
                   children: [
@@ -76,7 +76,7 @@ class AdminAccount extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               box(
                 child: Column(
                   children: [
@@ -89,18 +89,22 @@ class AdminAccount extends StatelessWidget {
                   ],
                 ),
               ),
+              // Tombol keluar dulu, info terakhir: jarak antar aksi nggak
+              // diputus banner, dan banner jadi penutup halaman.
+              const SizedBox(height: 2),
+              PButton(
+                'Keluar Akun',
+                () => doLogout(c),
+                icon: Icons.logout,
+                outline: true,
+              ),
+              const SizedBox(height: 16),
               box(
                 c: yel,
                 child: const Text(
                   'Akun admin terpisah dari akun pelanggan. Pelanggan tidak melihat dasbor ini.',
                   style: TextStyle(fontSize: 12),
                 ),
-              ),
-              PButton(
-                'Keluar Akun',
-                () => doLogout(c),
-                icon: Icons.logout,
-                outline: true,
               ),
             ],
           ),

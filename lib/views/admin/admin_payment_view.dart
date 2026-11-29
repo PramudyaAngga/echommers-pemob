@@ -28,97 +28,151 @@ class AdminPage extends StatelessWidget {
         ),
         body: ListenableBuilder(
           listenable: app,
-          builder: (_, _) => ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [pink, pink2]),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Saldo Escrow Admin',
-                      style: TextStyle(color: Colors.white70),
-                    ),
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(end: app.escrow.toDouble()),
-                      duration: const Duration(milliseconds: 700),
-                      builder: (_, v, _) => Text(
-                        rp(v.round()),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 32,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Cair ke seller: ${rp(app.paidSeller)}  •  Refund ke customer: ${rp(app.refunded)}',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-              for (final o in app.orders
-                  .where((o) => o.status == 'Menunggu Verifikasi'))
-                VerifyTile(o),
-              for (final o in app.orders.where((o) => o.status == 'Dikemas'))
-                ShipTile(o),
-              for (final o in app.orders.where(
-                (o) => o.status == 'Diterima' || o.status == 'Komplain',
-              ))
-                Container(
-                  margin: const EdgeInsets.only(top: 14),
-                  padding: const EdgeInsets.all(16),
-                  decoration: card(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '#${o.id} • ${rp(o.total)} • ${o.status}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      if (o.complaint != null) Text('Komplen: ${o.complaint}'),
-                      const SizedBox(height: 10),
-                      if (o.status == 'Diterima')
-                        PButton(
-                          'Cairkan ke Seller',
-                          () => app.update(() {
-                            app.escrow -= o.total;
-                            app.paidSeller += o.total;
-                            o.status = 'Selesai';
-                          }),
-                          icon: Icons.storefront,
-                        ),
-                      if (o.status == 'Komplain')
-                        PButton(
-                          'Refund ke Customer',
-                          () => app.update(() {
-                            app.escrow -= o.total;
-                            app.refunded += o.total;
-                            o.status = 'Refund';
-                          }),
-                          icon: Icons.undo,
-                        ),
-                    ],
+          builder: (_, _) {
+            final escrow = _escrowCard();
+
+            // Layar kosong: kartu saldo di atas, empty state di-center di
+            // sisa ruang — bukan nempel langsung di bawah kartu, biar nggak
+            // ada "lubang" besar di bawah isinya.
+            if (_nonePending) {
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: escrow,
                   ),
-                ),
-            if (_nonePending)
-              emptyState(
-                icon: Icons.payments_outlined,
-                title: 'Belum ada pembayaran masuk',
-                subtitle:
-                    'Pesanan yang menunggu verifikasi, dikemas, atau siap '
-                    'dicairkan akan muncul di sini.',
-              ),
-            ],
-          ),
+                  Expanded(
+                    child: emptyState(
+                      icon: Icons.payments_outlined,
+                      title: 'Belum ada pembayaran masuk',
+                      subtitle:
+                          'Pesanan yang menunggu verifikasi, dikemas, atau siap '
+                          'dicairkan akan muncul di sini.',
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              children: [
+                escrow,
+                for (final o in app.orders
+                    .where((o) => o.status == 'Menunggu Verifikasi'))
+                  VerifyTile(o),
+                for (final o in app.orders.where((o) => o.status == 'Dikemas'))
+                  ShipTile(o),
+                for (final o in app.orders.where(
+                  (o) => o.status == 'Diterima' || o.status == 'Komplain',
+                ))
+                  Container(
+                    margin: const EdgeInsets.only(top: 14),
+                    padding: const EdgeInsets.all(16),
+                    decoration: card(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '#${o.id} • ${rp(o.total)} • ${o.status}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        if (o.complaint != null)
+                          Text('Komplen: ${o.complaint}'),
+                        const SizedBox(height: 10),
+                        if (o.status == 'Diterima')
+                          PButton(
+                            'Cairkan ke Seller',
+                            () => app.update(() {
+                              app.escrow -= o.total;
+                              app.paidSeller += o.total;
+                              o.status = 'Selesai';
+                            }),
+                            icon: Icons.storefront,
+                          ),
+                        if (o.status == 'Komplain')
+                          PButton(
+                            'Refund ke Customer',
+                            () => app.update(() {
+                              app.escrow -= o.total;
+                              app.refunded += o.total;
+                              o.status = 'Refund';
+                            }),
+                            icon: Icons.undo,
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
+      );
+
+  /// Kartu saldo escrow: angka besar di atas, dipisah garis tipis dari dua
+  /// metrik operasional supaya nggak kelihatan satu blok sama saldo utama.
+  Widget _escrowCard() => Container(
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [pink, pink2]),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Saldo Escrow Admin',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            const SizedBox(height: 4),
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: app.escrow.toDouble()),
+              duration: const Duration(milliseconds: 700),
+              builder: (_, v, _) => Text(
+                rp(v.round()),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 32,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(height: 1, color: Colors.white24),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _escrowStat('Cair ke seller', rp(app.paidSeller)),
+                ),
+                Expanded(
+                  child: _escrowStat('Refund ke customer', rp(app.refunded)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+  Widget _escrowStat(String label, String value) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white70, fontSize: 11),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       );
 }
 

@@ -42,15 +42,30 @@ class AdminProducts extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              p.name,
-                              style: const TextStyle(
+                              // Dokumen yang datanya belum lengkap (pernah
+                              // kejadian: kartu "Rp 0" tanpa nama) tetap
+                              // kelihatan jelas isinya, bukan blank.
+                              p.name.trim().isEmpty
+                                  ? 'Produk tanpa nama'
+                                  : p.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
+                                color: p.name.trim().isEmpty
+                                    ? Colors.black45
+                                    : ink,
+                                fontStyle: p.name.trim().isEmpty
+                                    ? FontStyle.italic
+                                    : FontStyle.normal,
                               ),
                             ),
                             Text(
-                              rp(p.price),
-                              style: const TextStyle(
-                                color: pink,
+                              p.price > 0
+                                  ? rp(p.price)
+                                  : 'Harga belum diatur',
+                              style: TextStyle(
+                                color: p.price > 0 ? pink : Colors.red,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -154,6 +169,13 @@ class _AddState extends State<AddProduct> {
       toast(context, 'Nama produk wajib diisi');
       return false;
     }
+    // Harga 0 bikin produk nggak bisa dibeli: `placeOrder` nolak dengan
+    // "Harga ... belum diatur admin". Cegah dari awal, bukan nunggu checkout.
+    final harga = int.tryParse(pr.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    if (harga <= 0) {
+      toast(context, 'Harga wajib diisi dan lebih dari 0');
+      return false;
+    }
     await Future.delayed(const Duration(milliseconds: 600));
     var nextId = products.fold<int>(
           5,
@@ -167,7 +189,7 @@ class _AddState extends State<AddProduct> {
       '$nextId',
       n,
       '🩴',
-      int.tryParse(pr.text.replaceAll(RegExp(r'\D'), '')) ?? 0,
+      harga,
       5.0,
     );
     if (pics.isNotEmpty) photos[p.id] = pics.first;

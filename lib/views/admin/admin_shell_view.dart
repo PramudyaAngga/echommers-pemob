@@ -43,6 +43,7 @@ class _AdminShellState extends State<AdminShell> {
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,
+        elevation: 1,
         indicatorColor: soft,
         selectedIndex: i,
         onDestinationSelected: (v) => setState(() => i = v),
